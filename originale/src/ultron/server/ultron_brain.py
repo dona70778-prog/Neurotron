@@ -1,3 +1,4 @@
+# Neurotron 0.3.0, 25 dicembre 2026. Esiti e messaggi in italiano.
 """Ultron brain: chat via OmniRoute with Gmail tools, shared by voice + Telegram.
 
 The model may *read* mail and *draft* mail. It can never send: a draft is
@@ -1353,16 +1354,16 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
             mod_name = draft.get("mod", "ultron.server.pc_control")
             mod = next((m for m in _modules() if m.__name__ == mod_name), None)
             if mod is None:
-                return "That action is disabled."
+                return "Azione disattivata."
             try:
                 result = mod.execute(draft["action"], draft["args"])
             except Exception as exc:
                 logger.warning("PC action %s failed: %s", draft["action"], exc)
-                result = f"That didn't work: {exc}"
+                result = "Operazione non riuscita."
             log_action(conv, f"approved:{draft['action']}", draft["args"], result)
             return result
         if _NO.match(last):
-            return "Okay, cancelled."
+            return "Operazione annullata."
     elif _YES.match(last):
         try:
             send_email(draft["to"], draft["subject"], draft["body"])
@@ -1372,12 +1373,12 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 {"to": draft["to"], "subject": draft["subject"]},
                 "sent",
             )
-            return f"Done. Your email to {_who(draft['to'])} has been sent."
+            return f"Messaggio inviato a {_who(draft['to'])}."
         except Exception as exc:
             logger.warning("Sending email failed: %s", exc)
-            return f"I couldn't send that email: {exc}"
+            return "Invio del messaggio non riuscito."
     if _NO.match(last):
-        return "Okay, I've discarded that draft."
+        return "Bozza eliminata."
     return None  # anything else: the draft is dropped and the message handled normally
 
 
@@ -2366,7 +2367,7 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
         r"<tool_call>.*?(</tool_call>|$)", "", msg.get("content") or "", flags=re.S
     ).strip()
     yield (" " if shown else "") + (
-        text or "I ran out of steps before finishing that. Ask me to continue."
+        text or "Ho raggiunto il limite di passaggi. Puoi chiedermi di continuare."
     )
 
 

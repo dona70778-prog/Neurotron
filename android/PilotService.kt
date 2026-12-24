@@ -139,7 +139,15 @@ class PilotService : AccessibilityService() {
                 if (same >= 3 && step.cmd == "open" && screen.pkg != packageName) return "${appName(screen.pkg)} è aperta. Non so come proseguire."
                 if (same >= 3 && did.last().endsWith(OPEN_ALREADY)) return "${step.text} è aperta."
                 if (same >= 3) return "Nessun cambiamento dopo tre tentativi. Pilot interrotto."
-                show(line.trim().take(60), listOf("STOP"))
+                show(when(step.cmd) {
+                    "click" -> "Seleziono un elemento…"
+                    "open" -> "Apro l’app…"
+                    "type" -> "Preparo la scrittura…"
+                    "scroll" -> "Scorro la pagina…"
+                    "wait" -> "Attendo…"
+                    "enter" -> "Preparo l’invio…"
+                    else -> "Eseguo il passaggio…"
+                }, listOf("STOP"))
                 val result = act(step, screen)
                 did.add("${line.trim().take(120)} -> $result")
                 acted = true
@@ -338,6 +346,8 @@ class PilotService : AccessibilityService() {
             packageManager.getLaunchIntentForPackage(pkg) ?: return "$label can't be opened"
         }
         val before = SystemClock.uptimeMillis()
+        if (name.length > 200 || !yes("Consentire l’apertura di $name?")) throw Stopped("Apertura annullata.")
+        check()
         try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { return "it didn't open" }
         while (lastEvent < before && SystemClock.uptimeMillis() - before < 4000) SystemClock.sleep(50)
         SystemClock.sleep(600)

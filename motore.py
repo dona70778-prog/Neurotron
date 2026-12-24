@@ -12,6 +12,7 @@ from ultron.server import ultron_brain as brain, pilot_mode
 import httpx, uvicorn
 
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+wifi_token=None
 token=secrets.token_hex(10)
 records={}
 lock=threading.Lock()
@@ -38,7 +39,11 @@ declined=threading.Event()
 
 def confirm_tool(conv,name,args,said=""):
     detail=json.dumps(args,ensure_ascii=False,indent=2)
-    question=f"Consenti questa operazione?\n\n{name}\n{detail}"
+    labels={"desktop_click":"Fai clic","desktop_elements":"Leggi gli elementi della finestra",
+            "desktop_point":"Sposta il puntatore","desktop_type":"Scrivi testo","desktop_keys":"Premi tasti",
+            "desktop_scroll":"Scorri la finestra","open_app":"Apri applicazione","open_website":"Apri sito"}
+    action=labels.get(name,"Esegui strumento") + " (" + name + ")"
+    question=f"Consenti questa operazione?\n\n{action}\n{detail}"
     if (declined.is_set() or len(question)>1600 or
             ctypes.windll.user32.MessageBoxW(None,question,"Neurotron · Conferma strumento",0x10134)!=6):
         declined.set()
@@ -46,6 +51,32 @@ def confirm_tool(conv,name,args,said=""):
     return original_tool(conv,name,args,said)
 
 brain._run_tool=confirm_tool
+
+# Le scorciatoie inglesi a esecuzione diretta saltano le conferme di Neurotron.
+brain._instant=lambda conv,said: None
+brain._UNVERIFIED="Voce non verificata. Operazione sospesa. Scrivi la richiesta."
+brain._switched_off=lambda name: "Strumento disattivato: "+name
+def announce(draft):
+    if draft.get("kind")=="pc":
+        detail="Azione sul PC: "+str(draft.get("action"))+"\n"+json.dumps(draft["args"],ensure_ascii=False)
+    else:
+        detail=f"Destinatario: {draft['to']}\nOggetto: {draft['subject']}\nMessaggio: {draft['body']}"
+    return detail+"\nScrivi «confermo» per procedere o «annulla» per eliminare la proposta."
+
+original_approved=brain._approved
+def approve(conv,draft,last):
+    choice=last.strip().casefold()
+    if choice in ("no","annulla"):
+        return "Operazione annullata."
+    if choice!="confermo":
+        return None
+    detail=announce(draft).rsplit("\n",1)[0]
+    if len(detail)>1600 or ctypes.windll.user32.MessageBoxW(None,detail+"\n\nProcedere?","Neurotron",0x10134)!=6:
+        return "Operazione annullata."
+    result=original_approved(conv,draft,"yes")
+    return result or "Operazione non confermata."
+brain._announce=announce
+brain._approved=approve
 
 def merge(old, incoming):
     if not isinstance(incoming,list) or len(incoming)>5000:
@@ -78,7 +109,8 @@ def merge(old, incoming):
 @app.middleware("http")
 async def protect(req, call_next):
     if (req.headers.get("host")!="127.0.0.1:18761" or "origin" in req.headers
-        or not secrets.compare_digest(req.headers.get("authorization","").encode(),("Bearer "+token).encode())):
+        or not any(secrets.compare_digest(req.headers.get("authorization","").encode(),("Bearer "+secret).encode())
+                   for secret in (token,wifi_token if req.url.path=="/sync" else None) if secret)):
         return JSONResponse({},403)
     if not req.headers.get("content-length","").isdigit() or int(req.headers["content-length"])>3800000:
         return JSONResponse({},413)
@@ -128,6 +160,9 @@ def act(request:Request,data:dict):
         drive.release()
 
 if __name__=="__main__":
+    if os.getenv("NEURO_WIFI")=="1":
+        import wifi
+        wifi_token=wifi.start(sync)
     print("Codice temporaneo per entrambe le app:",token,flush=True)
     print("Lascia aperta la finestra. Ctrl+C termina il collegamento.",flush=True)
     uvicorn.run(app,host="127.0.0.1",port=18761,access_log=False,proxy_headers=False)

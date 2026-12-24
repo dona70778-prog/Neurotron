@@ -23,6 +23,9 @@ class Prove(unittest.TestCase):
     self.assertEqual(sync([{"date":1,"deleted":True}]).status_code,200)
     self.assertTrue(sync([a,b]).json()["records"][1]["deleted"])
     self.assertEqual(sync([None]).status_code,409)
+ def test_comando_italiano(self):
+    first=m.pilot_mode._OPEN_FIRST.match("Per favore apri Calcolatrice e poi somma 2 e 3")
+    self.assertEqual(first.groups(),("Calcolatrice","somma 2 e 3"))
  def test_conferma(self):
     m.declined.clear()
     with patch.object(m.ctypes.windll.user32,"MessageBoxW",return_value=7), patch.object(m,"original_tool") as execute:
@@ -30,8 +33,15 @@ class Prove(unittest.TestCase):
         self.assertTrue(m.declined.is_set())
         execute.assert_not_called()
     m.declined.clear()
+ def test_proposta(self):
+    draft={"kind":"pc","action":"test","args":{"nota":"esempio"}}
+    self.assertIn("esempio",m.announce(draft))
+    with patch.object(m,"original_approved") as run, patch.object(m.ctypes.windll.user32,"MessageBoxW",return_value=7):
+        self.assertIn("annullata",m.approve("test",draft,"confermo"))
+        self.assertIsNone(m.approve("test",draft,"confermo forse"))
+        run.assert_not_called()
  def test_pilot(self):
-    body={"messages":[{"role":"user","content":"Apri la calcolatrice"}],"session":"test"}
+    body={"messages":[{"role":"user","content":"Apri Calcolatrice e poi verifica la finestra"}],"session":"test"}
     with patch.object(m.ctypes.windll.user32,"MessageBoxW",return_value=7):
         self.assertIn("annullata",self.c.post("/pilot",headers=self.h,json=body).json()["text"])
     with patch.object(m.ctypes.windll.user32,"MessageBoxW",return_value=6), \

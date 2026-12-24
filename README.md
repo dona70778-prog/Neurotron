@@ -1,4 +1,4 @@
-# Neurotron · 0.2.0 in anteprima
+# Neurotron · 0.3.0 in anteprima
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -11,7 +11,7 @@ Su Windows estrai tutto lo ZIP e apri Neurotron.exe. Servono .NET Framework 4.8 
 - Per usare la modalità Server personale configura un server compatibile con POST /v1/chat/completions, modello ed eventuale chiave. Ad esempio, con un server OpenUltron già avviato su Windows prova http://127.0.0.1:8001 e il nome del modello installato. Android richiede HTTPS. Il servizio può addebitare costi.
 - Seleziona l'invio dei ricordi e chiedi «Cosa pianto nel mio orto?». Controlla l'anteprima prima di confermare. La selezione usa parole comuni alla domanda e alle note, con priorità alle più recenti a parità di punteggio. Il turno con ricordi è escluso dai successivi invii automatici. Il server può conservare ciò che riceve.
 
-La memoria cresce con le tue annotazioni e correzioni esplicite. È cifrata localmente tramite DPAPI su Windows e Android Keystore su Android. La sincronizzazione è manuale. Eliminare i dati può causare la perdita dei ricordi. Non salvare segreti. Il modello non viene riaddestrato.
+La memoria cresce con le tue annotazioni e correzioni esplicite. È cifrata localmente tramite DPAPI su Windows e Android Keystore su Android. Puoi abilitare la sincronizzazione automatica sulla rete privata. Eliminare i dati può causare la perdita dei ricordi. Non salvare segreti. Il modello non viene riaddestrato.
 
 ## Avvio dei modelli
 
@@ -19,6 +19,15 @@ La memoria cresce con le tue annotazioni e correzioni esplicite. È cifrata loca
 2. Trascina un modello GGUF Instruct compatibile con llama.cpp su **Avvia modello.cmd**. In alternativa metti modello.gguf nella cartella estratta. I pesi vanno procurati separatamente da una fonte affidabile. Per gli strumenti scegli un modello con supporto alle chiamate di funzione e contesto di almeno 16.384 token. Per la sola memoria il modello non serve.
 3. Prova **Modello locale sul PC** per una domanda, poi **Assistente OpenUltron sul PC** per gli strumenti. Il motore e llama-server ascoltano su 127.0.0.1, porte 18761 e 18081. Il secondo è accessibile ai processi locali senza codice. Usa un PC fidato.
 4. Su Android puoi scegliere **GGUF su Android** e importare un GGUF ChatML senza collegare il PC. Usa un modello piccolo compatibile con la RAM disponibile. Il motore CPU ricarica il modello per ogni risposta e usa un contesto di 2048 token. Se lo superi seleziona Nuova chat.
+
+## Second Brain automatico senza USB
+
+1. Collega i dispositivi alla stessa rete privata. Sul PC chiudi il vecchio motore, installa uv se necessario, apri **Avvia WiFi.cmd** e **Neurotron.exe**. Il primo avvio scarica le dipendenze. Se richiesto, scegli l’IPv4 della rete domestica. Consenti TCP 18762 solo sulla rete privata. Non inoltrare porte dal router.
+2. In Second Brain su Android inserisci il codice privato completo mostrato nella console, inclusi i due caratteri |. Premi **Abbina al PC** e conferma. Non inviare il codice via chat o email. È una credenziale per leggere e modificare tutti i ricordi.
+3. Lascia il motore acceso e le app visibili. Ciascuna scambia i ricordi ogni 20 secondi. Attendi due cicli e verifica l’ora in Second Brain. Il telefono riprova al ritorno in primo piano. Offline i dati restano locali. Prima di chiudere verifica che le modifiche siano arrivate su entrambi.
+4. **Dimentica PC** ferma gli scambi successivi sul telefono. Per revocare tutti i codici chiudi il motore ed elimina solo %LOCALAPPDATA%\Neurotron\wifi.dat sul PC. Al riavvio abbina di nuovo. Ripeti anche al cambio di indirizzo del PC o alla scadenza annuale del certificato. Per evitare cambi frequenti prenota l’indirizzo sul router.
+
+Il servizio HTTPS espone solo /sync, con verifica dell’impronta del certificato sul telefono. Le credenziali sono protette da DPAPI e Android Keystore. Il motore conserva in RAM le note scambiate. Usa una sola istanza del motore. Con **Avvia motore.cmd** la porta Wi-Fi resta chiusa. Il codice temporaneo per gli strumenti è separato. I limiti e le regole di fusione USB valgono anche per il Wi-Fi.
 
 ## Second Brain via USB
 
@@ -28,10 +37,10 @@ In **Second Brain** premi **Sincronizza via USB** sul PC, poi sul telefono e anc
 
 ## Voce e Pilot
 
-Usa la dettatura italiana, controlla il testo e invialo. La lettura vocale usa l’ultima risposta. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
+Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi regolare la velocità e attivare la lettura automatica per la sessione. Ferma voce interrompe la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
 
 - **Pilot · controlla il PC** usa OpenUltron per leggere i controlli e agire su Windows. Per gli strumenti gestiti da ultron_brain compare anche una finestra con nome e parametri. Il controllo diretto di Pilot può compiere più gesti per richiesta. Conferma la richiesta sul PC solo se ne comprendi gli effetti. Premi Esc due volte per interrompere.
-- **Pilot · controlla Android** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Chiede conferma per tocchi, scrittura e Invio. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
+- **Pilot · controlla Android** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Chiede conferma per aperture, tocchi, scrittura e Invio. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
 - Pilot e gli strumenti sono sperimentali. Possono sbagliare, modificare dati o contattare servizi esterni. Evita schermate sensibili e sorveglia ogni operazione. Un timeout della chat potrebbe lasciare in esecuzione il compito. OpenUltron può mantenere registri locali in %LOCALAPPDATA%/Neurotron/OpenUltron separati dalle note cifrate.
 
 ## Origine e stato al 25 dicembre 2026

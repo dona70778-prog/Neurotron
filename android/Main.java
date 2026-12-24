@@ -1,5 +1,8 @@
 package it.dona70778.neurotron;
 import android.webkit.*;
+import javax.net.ssl.*;
+import java.security.cert.X509Certificate;
+import java.security.cert.CertificateException;
 import android.os.Bundle;
 import java.net.*;
 import java.io.*;
@@ -75,12 +78,27 @@ public class Main extends android.app.Activity {
   @JavascriptInterface public void action(String op,String text){
    runOnUiThread(()->{
     try{
+     if(op.equals("rate"))voice.setSpeechRate(1f+Integer.parseInt(text)*0.1f);
      if(op.equals("dict"))startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
       .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"it-IT").putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
       .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true),20);
      if(op.equals("speak")){
       if(!ready)event("info","Installa una voce italiana nelle impostazioni di Android.");
-      else voice.speak(text,TextToSpeech.QUEUE_FLUSH,null,"neuro");
+      else {
+       voice.stop();
+       for(int i=0;i<text.length();){
+        int end=Math.min(text.length(),i+3000);
+        if(end<text.length()){
+         int space=text.lastIndexOf(' ',end);
+         if(space>i+2000)end=space;
+         if(Character.isHighSurrogate(text.charAt(end-1)))end--;
+        }
+        if(voice.speak(text.substring(i,end),TextToSpeech.QUEUE_ADD,null,"neuro"+i)==TextToSpeech.ERROR){
+         event("info","Lettura interrotta. Verifica la voce italiana.");break;
+        }
+        i=end;
+       }
+      }
      }
      if(op.equals("stop"))voice.stop();
      if(op.equals("import"))startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),21);
@@ -96,12 +114,15 @@ public class Main extends android.app.Activity {
     .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
    return g.generateKey();
   }
-  @JavascriptInterface public synchronized String archive(String data){
+  @JavascriptInterface public String archive(String data){return storage(data,"note");}
+  @JavascriptInterface public boolean paired(){return storage("","wifi").contains("|");}
+  @JavascriptInterface public boolean pair(String data){return storage(data,"wifi").equals(data);}
+  private synchronized String storage(String data,String name){
    try{
     android.content.SharedPreferences prefs=getSharedPreferences("archivio",0);
     javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
     if(data.length()==0){
-     String saved=prefs.getString("note",null);
+     String saved=prefs.getString(name,null);
      if(saved==null)return "[]";
      byte[] bytes=android.util.Base64.decode(saved,2);
      c.init(2,key(),new javax.crypto.spec.GCMParameterSpec(128,bytes,0,12));
@@ -110,15 +131,15 @@ public class Main extends android.app.Activity {
     c.init(1,key());
     ByteArrayOutputStream out=new ByteArrayOutputStream();
     out.write(c.getIV());out.write(c.doFinal(data.getBytes("UTF-8")));
-    if(prefs.edit().putString("note",android.util.Base64.encodeToString(out.toByteArray(),2)).commit())return data;
+    if(prefs.edit().putString(name,android.util.Base64.encodeToString(out.toByteArray(),2)).commit())return data;
    }catch(Exception ignored){}
    return "errore";
   }
   @JavascriptInterface public void request(String raw){
    new Thread(()->{
-    String result="";
-    try{JSONObject p=new JSONObject(raw);result=p.getString("url").equals("phone")?phone(p):p.getString("url").equals("gguf")?infer(p):post(p);}catch(Exception|UnsatisfiedLinkError ignored){}
-    String js="receive("+JSONObject.quote(result)+")";
+    String result="";boolean wifi=false;
+    try{JSONObject p=new JSONObject(raw);wifi="wifi".equals(p.getString("url"));result=p.getString("url").equals("phone")?phone(p):p.getString("url").equals("gguf")?infer(p):post(p);}catch(Exception|UnsatisfiedLinkError ignored){}
+    String js=(wifi?"wifiReply(":"receive(")+JSONObject.quote(result)+")";
     w.post(()->{if(!isDestroyed())w.evaluateJavascript(js,null);});
    }).start();
   }
@@ -136,16 +157,41 @@ public class Main extends android.app.Activity {
   return new JSONObject().put("text",reply).toString();
  }
  String post(JSONObject p)throws Exception{
+  boolean wifi="wifi".equals(p.getString("url"));
+  String[] fields=wifi?new Bridge().storage("","wifi").split("\\|"):null;
+  if(wifi){
+   if(fields.length!=3||!fields[0].matches("(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)[0-9.]+")
+      ||!fields[0].matches("(\\d{1,3}\\.){3}\\d{1,3}")||!fields[2].matches("[A-Za-z0-9_-]{24}"))return "";
+   p.put("url","https://"+fields[0]+":18762/sync");p.put("key",fields[2]);
+  }
   URL url=new URL(p.getString("url"));
   if(!url.getProtocol().equals("https")&&!url.toString().startsWith("http://127.0.0.1:18761/"))return "";
   HttpURLConnection c=(HttpURLConnection)url.openConnection();
   try{
-   c.setConnectTimeout(15000);c.setReadTimeout(360000);
+   if(wifi){
+    byte[] pin=android.util.Base64.decode(fields[1],11);
+    SSLContext tls=SSLContext.getInstance("TLS");
+    tls.init(null,new TrustManager[]{new X509TrustManager(){
+     public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
+     public void checkClientTrusted(X509Certificate[] chain,String auth)throws CertificateException{throw new CertificateException();}
+     public void checkServerTrusted(X509Certificate[] chain,String auth)throws CertificateException{
+      if(chain==null||chain.length==0)throw new CertificateException();
+      chain[0].checkValidity();
+      try{
+       if(!java.security.MessageDigest.isEqual(pin,java.security.MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded())))throw new CertificateException();
+      }catch(java.security.NoSuchAlgorithmException e){throw new CertificateException(e);}
+     }
+    }},null);
+    ((HttpsURLConnection)c).setSSLSocketFactory(tls.getSocketFactory());
+   }
+   c.setConnectTimeout(wifi?4000:15000);c.setReadTimeout(wifi?6000:360000);
    c.setInstanceFollowRedirects(false);
    c.setDoOutput(true);c.setRequestMethod("POST");
    c.setRequestProperty("Content-Type","application/json");
    if(!p.getString("key").isEmpty())c.setRequestProperty("Authorization","Bearer "+p.getString("key"));
-   try(OutputStream o=c.getOutputStream()){o.write(p.getString("body").getBytes("UTF-8"));}
+   byte[] body=p.getString("body").getBytes("UTF-8");
+   if(wifi)c.setFixedLengthStreamingMode(body.length);
+   try(OutputStream o=c.getOutputStream()){o.write(body);}
    if(c.getResponseCode()!=200)return "HTTP "+c.getResponseCode();
    try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
     StringBuilder s=new StringBuilder();String l;

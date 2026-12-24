@@ -1,3 +1,4 @@
+# Neurotron 0.3.0, 25 dicembre 2026. Comandi italiani e limite alle ripetizioni.
 """Pilot mode: talk, and Ultron drives the PC, one action per line as it is written.
 
 The model sees the active window's controls (numbered, from UI Automation) and
@@ -146,7 +147,7 @@ class _Stop:
             if down and not was_down and time.time() > self.quiet_until:
                 presses = [t for t in presses if time.time() - t < 1.0] + [time.time()]
                 if len(presses) >= 2:
-                    self.why = "You pressed Esc twice, so I stopped."
+                    self.why = "Pilot interrotto con doppio Esc."
             was_down = down
             time.sleep(0.025)
 
@@ -157,7 +158,7 @@ class _Stop:
         if self.cursor and not self.why:
             x, y = _cursor_pos()
             if abs(x - self.cursor[0]) + abs(y - self.cursor[1]) > MOVED_PX:
-                self.why = "You moved the mouse, so I stopped."
+                self.why = "Pilot interrotto per il movimento del mouse."
         return bool(self.why)
 
     def close(self) -> None:
@@ -190,7 +191,7 @@ def active() -> bool:
 
 
 # With Pilot on, every request went to Pilot, so a question ("what am I holding?")
-# came back as "I'm already driving. Press Esc twice to stop me first." (issue #250).
+# came back as "Pilot già attivo. Premi Esc due volte per fermarlo." (issue #250).
 # A list of order verbs always misses some ("fill", "add", "find"), so it is the other
 # way round: only a clearly interrogative shape is the brain's, and everything else —
 # "can/could/would/will you ..." included, since that is nearly always an order — is
@@ -475,8 +476,8 @@ _FILE_OR_SITE = re.compile(r"\S*\.(?:md|py|rs|sh|zip)", re.I)
 
 # "open Calculator" / "open Calculator and add 12 and 30": the open needs no model
 _OPEN_FIRST = re.compile(
-    r"^(?:please\s+)?(?:open|launch|start|go to)\s+(.+?)"
-    r"(?:\s*(?:,|\band then\b|\band\b)\s+(.+?))?[.!]?$",
+    r"^(?:(?:per favore|please)\s+)?(?:apri|avvia|vai su|open|launch|start|go to)\s+(.+?)"
+    r"(?:\s*(?:,|\be poi\b|\be\b|\bpoi\b|\band then\b|\band\b)\s+(.+?))?[.!]?$",
     re.I,
 )
 _NUMS = re.compile(r"\d[\d,.]*\d|\d")
@@ -542,12 +543,13 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
 
     run_tool = run_tool or ultron_brain._run_tool
     if not _RUN.acquire(blocking=False):
-        yield "I'm already driving. Press Esc twice to stop me first."
+        yield "Pilot già attivo. Premi Esc due volte per fermarlo."
         return
     stop = _Stop()
     STATE.update(step=0, since=time.time(), took=0.0)
     desktop_control.HALT = lambda: bool(stop.why)  # Esc also ends a long typing
     desktop_control.GLIDE = True  # the pointer flies to each target, so you see it move
+    previous, repeats = None, 0
     done_lines: list[str] = []
     opened = ""  # an app Pilot just opened: read that window, not whatever is in front
     linger = 2.5  # how long the cursor's last chip stays
@@ -579,7 +581,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                     y=y,
                     state="thinking",
                     verb="",
-                    label="reading the screen",
+                    label="leggo lo schermo",
                     step=0,
                     typed="",
                     target=None,
@@ -594,7 +596,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         if first:  # no model for the open itself
             _status(f'open "{first[1]}"')
             STATE["step"] = 1
-            _cursor(state="flying", verb="open", label=first[1][:40], step=1)
+            _cursor(state="flying", verb="apri", label=first[1][:40], step=1)
             result = _do(conv, "open", {"text": first[1]}, said, stop, run_tool, "")
             ok = not re.match(r"I couldn't|That isn't|Nothing to", result)
             done_lines.append(f'open "{first[1]}" -> {result[:160]}')
@@ -605,12 +607,12 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 )
                 return
             if ok and not first[2]:
-                yield finish(result, "done")
+                yield finish("Ho richiesto l’apertura di " + first[1] + ".", "done")
                 return
             opened = _opened_name(first[1]) if ok else ""
         for _ in range(ROUNDS):
             _status("looking")
-            _cursor(state="thinking", verb="", label="looking", typed="")
+            _cursor(state="thinking", verb="", label="osservo", typed="")
             screen, opened = _screen(conv, run_tool, opened), ""
             # Act in the window just read, even if another one jumps in front meanwhile.
             m = _WINDOW.search(screen)
@@ -650,12 +652,19 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 STATE["step"] += 1
                 _cursor(
                     state="flying",
-                    verb=cmd,
+                    verb={"click":"clic", "press":"premi", "scroll":"scorri", "wait":"attendi",
+                          "type":"scrivi", "open":"apri", "point":"indica"}.get(cmd,"azione"),
                     label=_label(cmd, a)[:40],
                     step=STATE["step"],
                     typed="",
                     target=None,
                 )
+                current = (cmd, repr(a), app)
+                repeats = repeats + 1 if current == previous else 1
+                previous = current
+                if repeats >= 3 and cmd not in ("wait", "scroll"):
+                    yield finish("Pilot interrotto prima di ripetere la stessa azione per la terza volta.", "stopped")
+                    return
                 result = _do(conv, cmd, a, said, stop, run_tool, app)
                 _cursor(state="idle")
                 stop.mark()
@@ -678,22 +687,20 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 last = done_lines[-1].split(" -> ", 1)[-1] if done_lines else ""
                 failed = re.match(r"I couldn't|I can't|That isn't", last)
                 yield finish(
-                    last
+                    "Operazione non riuscita. Controlla la finestra attiva."
                     if failed
-                    else "I couldn't work out what to do next, so I stopped.",
+                    else "Pilot interrotto. Non so come proseguire.",
                     "stopped",
                 )
                 return
         yield finish(
-            "I stopped after several steps; tell me if there's more to do.", "done"
+            "Limite di passaggi raggiunto. Controlla il risultato.", "done"
         )
     except Exception as exc:
         logger.warning("Pilot run failed: %s", exc)
         _cursor(state="error")
-        why = str(exc) if isinstance(exc, ultron_brain._NoBrain) else ""
         yield finish(
-            why
-            or "Pilot mode hit a problem talking to my brain. Try again in a moment.",
+            "Pilot non riesce a completare la richiesta. Controlla il modello e riprova.",
             "error",
         )
     finally:
