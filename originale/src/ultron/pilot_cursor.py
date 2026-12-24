@@ -103,7 +103,8 @@ def _loop() -> None:  # noqa: PLR0915
     bits = ctypes.c_void_p()
     g32.CreateDIBSection.restype = w.HBITMAP
     dib = g32.CreateDIBSection(mem, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
-    g32.SelectObject(mem, dib)
+    # Neurotron 25-12-2026: handle Windows x64
+    g32.SelectObject(mem, w.HBITMAP(dib))
     blend = _Blend(0, 0, 255, 1)  # AC_SRC_ALPHA: per-pixel
     size, origin = w.SIZE(bw, bh), w.POINT(0, 0)
 

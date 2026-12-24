@@ -1,14 +1,42 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Speech.Recognition;
+using System.Speech.Synthesis;
+using System.Globalization;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Net.Http;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
 using System.Web.Script.Serialization;
 class MainWindow:Form {
+ SpeechSynthesizer speaker;
+ SpeechRecognitionEngine mic;
+ void Signal(string kind,string value){
+  if(!web.IsDisposed)web.CoreWebView2.PostWebMessageAsString("event:"+kind+":"+value);
+ }
+ void Voice(string msg){
+  try{
+   if(msg=="stop"){if(speaker!=null)speaker.SpeakAsyncCancelAll();return;}
+   if(msg.StartsWith("speak:")){
+    if(speaker==null)speaker=new SpeechSynthesizer();
+    var v=speaker.GetInstalledVoices().First(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it");
+    speaker.SpeakAsyncCancelAll();speaker.SelectVoice(v.VoiceInfo.Name);speaker.SpeakAsync(msg.Substring(6));return;
+   }
+   if(msg=="dict"){
+    if(mic==null){
+     mic=new SpeechRecognitionEngine(CultureInfo.GetCultureInfo("it-IT"));
+     mic.LoadGrammar(new DictationGrammar());
+     mic.SetInputToDefaultAudioDevice();
+     mic.RecognizeCompleted+=(s,e)=>{if(e.Error==null&&!e.Cancelled&&e.Result!=null)Signal("dict",e.Result.Text);else Signal("info","Dettatura non riuscita.");};
+    }
+    mic.RecognizeAsync(RecognizeMode.Single);
+   }
+  }catch(Exception){Signal("info","Verifica il pacchetto vocale italiano e il microfono in Windows.");}
+ }
  WebView2 web=new WebView2();
- static HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){MaxResponseContentBufferSize=4000000};
+ static HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromMinutes(6),MaxResponseContentBufferSize=4000000};
  public class Packet{public string url{get;set;}public string key{get;set;}public string body{get;set;}}
  static string Archive(string data){
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron");
@@ -38,13 +66,14 @@ class MainWindow:Form {
      string result="";
      try{
       string raw=e.TryGetWebMessageAsString();
+      if(raw.StartsWith("voice:")){Voice(raw.Substring(6));return;}
       if(raw.StartsWith("mem:")){
        string reply="errore";
        try{reply=Archive(raw.Substring(4));}catch(Exception){}
        web.CoreWebView2.PostWebMessageAsString("mem:"+reply);
        return;
       }
-      var p=new JavaScriptSerializer().Deserialize<Packet>(raw);
+      var p=new JavaScriptSerializer{MaxJsonLength=8000000}.Deserialize<Packet>(raw);
       var u=new Uri(p.url);
       if(u.Scheme!="https" && !(u.Scheme=="http" && u.IsLoopback))throw new Exception();
       using(var req=new HttpRequestMessage(HttpMethod.Post,u)){

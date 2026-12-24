@@ -1,0 +1,133 @@
+"""Neurotron. Ponte locale per OpenUltron e Second Brain."""
+import os, sys, secrets, threading, ctypes, json
+from pathlib import Path
+os.environ["OPENJARVIS_HOME"]=str(Path(os.environ["LOCALAPPDATA"])/"Neurotron"/"OpenUltron")
+sys.path.insert(0,str(Path(__file__).resolve().parent/'originale'/'src'))
+os.environ.update(OMNIROUTE_URL="http://127.0.0.1:18081", ULTRON_PROVIDER="",
+                  OMNIROUTE_API_KEY="", ULTRON_BRAIN_MODEL="neurotron",
+                  ULTRON_PILOT_MODEL="neurotron", ULTRON_DISABLE_BUGBOUNTY="1")
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
+from ultron.server import ultron_brain as brain, pilot_mode
+import httpx, uvicorn
+
+app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+token=secrets.token_hex(10)
+records={}
+lock=threading.Lock()
+drive=threading.Lock()
+brain._GUARD_OUTRO+=" Rispondi in italiano. Ti chiami Neurotron."
+pilot_mode.PROMPT+=" Keep command names in English. Write all spoken replies and summaries in Italian."
+
+# llama.cpp b5401 accetta gli strumenti soltanto senza streaming.
+def completion(messages, own_browser=True, **kwargs):
+    with httpx.Client(timeout=300,trust_env=False) as client:
+        response=client.post("http://127.0.0.1:18081/v1/chat/completions",
+            json={"model":"neurotron","messages":[*messages,{"role":"system","content":"Rispondi in italiano. Usa gli strumenti solo se richiesti. Per ripetere una parola rispondi direttamente."}],"tools":brain._tools(own_browser),
+                  "temperature":0,"max_tokens":700,"stream":False})
+        response.raise_for_status()
+        message=response.json()["choices"][0]["message"]
+    if message.get("content"):
+        yield message["content"]
+    return message
+
+brain._chat_stream=completion
+
+original_tool=brain._run_tool
+declined=threading.Event()
+
+def confirm_tool(conv,name,args,said=""):
+    detail=json.dumps(args,ensure_ascii=False,indent=2)
+    question=f"Consenti questa operazione?\n\n{name}\n{detail}"
+    if (declined.is_set() or len(question)>1600 or
+            ctypes.windll.user32.MessageBoxW(None,question,"Neurotron · Conferma strumento",0x10134)!=6):
+        declined.set()
+        return "Operazione negata. Interrompi la procedura."
+    return original_tool(conv,name,args,said)
+
+brain._run_tool=confirm_tool
+
+def merge(old, incoming):
+    if not isinstance(incoming,list) or len(incoming)>5000:
+        raise ValueError()
+    out=old.copy()
+    for item in incoming:
+        if not isinstance(item,dict) or type(item.get("date")) is not int:
+            raise ValueError()
+        ident=item.get("id",str(item["date"]))
+        if not isinstance(ident,str) or not 1<=len(ident)<=80:
+            raise ValueError()
+        row={"date":item["date"],"id":ident}
+        if item.get("deleted") is True:
+            row["deleted"]=True
+        else:
+            text=item.get("text")
+            if not isinstance(text,str) or not 1<=len(text)<=1500:
+                raise ValueError()
+            row["text"]=text
+        prior=out.get(ident)
+        if prior and prior.get("deleted"):
+            continue
+        if prior and not row.get("deleted") and prior!=row:
+            raise ValueError()
+        out[ident]=row
+    if len(out)>5000 or sum("text" in r for r in out.values())>500:
+        raise ValueError()
+    return out
+
+@app.middleware("http")
+async def protect(req, call_next):
+    if (req.headers.get("host")!="127.0.0.1:18761" or "origin" in req.headers
+        or not secrets.compare_digest(req.headers.get("authorization","").encode(),("Bearer "+token).encode())):
+        return JSONResponse({},403)
+    if not req.headers.get("content-length","").isdigit() or int(req.headers["content-length"])>3800000:
+        return JSONResponse({},413)
+    return await call_next(req)
+
+@app.post("/sync")
+def sync(data:dict):
+    global records
+    with lock:
+        try:
+            records=merge(records,data.get("records"))
+        except ValueError:
+            raise HTTPException(409,"Archivio incompatibile o pieno")
+        return {"records":sorted(records.values(),key=lambda x:-x["date"])}
+
+@app.post("/local")
+def local(data:dict):
+    with httpx.Client(timeout=110,trust_env=False) as client:
+        res=client.post("http://127.0.0.1:18081/v1/chat/completions",
+            json={"model":"neurotron","messages":data["messages"],"temperature":0,"max_tokens":384,"stream":False})
+        if res.status_code!=200:
+            raise HTTPException(503)
+        return res.json()
+
+@app.post("/pilot")
+@app.post("/assistente")
+def act(request:Request,data:dict):
+    if not drive.acquire(False):
+        raise HTTPException(409)
+    try:
+        declined.clear()
+        pilot=request.url.path=="/pilot"
+        messages=data["messages"]
+        title="Pilot" if pilot else "OpenUltron"
+        msg="Autorizzi questa richiesta sul PC? Può leggere lo schermo, usare strumenti e modificare dati. Per fermare Pilot premi Esc due volte.\n\n"+messages[-1]["content"][:1200]
+        if len(messages[-1]["content"])>1200 or ctypes.windll.user32.MessageBoxW(None,msg,title,0x10134)!=6:
+            return {"text":"Operazione annullata sul PC."}
+        brain._check(request,json_body=True)
+        pilot_mode.set_on(pilot)
+        req=brain._ReplyRequest(conversation_id="neurotron-"+data["session"][:64],messages=messages)
+        reply=brain.ultron_reply(req,request)
+        if declined.is_set():
+            return {"text":"Operazione negata o troppo lunga da verificare. Controlla le azioni già autorizzate."}
+        return reply
+    finally:
+        pilot_mode.set_on(False)
+        drive.release()
+
+if __name__=="__main__":
+    print("Codice temporaneo per entrambe le app:",token,flush=True)
+    print("Lascia aperta la finestra. Ctrl+C termina il collegamento.",flush=True)
+    uvicorn.run(app,host="127.0.0.1",port=18761,access_log=False,proxy_headers=False)

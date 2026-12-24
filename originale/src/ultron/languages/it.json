@@ -1,0 +1,14 @@
+{
+  "code": "it",
+  "name": "Italiano",
+  "script": "",
+  "tts_voice": "it-IT-DiegoNeural",
+  "yes": "sì|confermo|procedi",
+  "yes_and": "sì|confermo",
+  "no": "annulla|fermati|rifiuto",
+  "remember": "ricorda|memorizza|tieni a mente",
+  "forget": "dimentica|rimuovi|elimina",
+  "remind": "ricordami|avvisami|svegliami",
+  "latin_words": [],
+  "checked_by": "Neurotron 0.2"
+}
