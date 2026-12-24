@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict')
+const code=require('fs').readFileSync(__dirname+'/index.html','utf8').split('<script>')[1].split('</script>')[0]
+new Function(code)
+const {rank,decode,commands}=new Function(code.slice(code.indexOf('const commands'),code.indexOf('function receive'))+code.slice(code.indexOf('function rank'),code.indexOf('function render'))+';return {rank,decode,commands}')()
+assert.equal(commands[2]('Calcola 12 + 30'),'42')
+assert.equal(commands[2]('5 / 0'),'Operazione non definita.')
+assert.equal(decode('data: {"choices":[{"delta":{"content":"Ciao"}}]}\ndata: [DONE]'),'Ciao')
+assert.equal(decode('{"choices":[{"message":{"content":"Sì"}}]}'),'Sì')
+const notes=['viaggio','viaggio Roma','musica','Roma centro','Roma nord'].map((text,date)=>({text,date}))
+assert.deepEqual(rank(notes,'Viaggio a Roma'),['viaggio Roma','Roma nord','Roma centro'])
+assert.deepEqual(rank(notes,'pizza'),[])
+console.log('Sei verifiche superate')

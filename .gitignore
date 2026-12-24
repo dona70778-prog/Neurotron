@@ -1,0 +1,6 @@
+*.p12
+*.jks
+*.dpapi
+*.dat
+.env
+/build/
