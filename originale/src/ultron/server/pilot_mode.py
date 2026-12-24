@@ -178,9 +178,9 @@ def set_on(on: bool) -> str:
     STATE.update(on=on, at=time.time(), status="ready" if on else "")
     if on:
         return (
-            "Pilot mode on. Tell me what to do on your PC. Press Esc twice to stop me."
+            "Pilot attivo. Dimmi cosa fare sul PC. Per interrompere premi Esc due volte."
         )
-    return "Pilot mode off."
+    return "Pilot disattivato."
 
 
 def active() -> bool:

@@ -12,6 +12,14 @@ using Microsoft.Web.WebView2.WinForms;
 using System.Web.Script.Serialization;
 class MainWindow:Form {
  SpeechSynthesizer speaker;
+ string chosen="";
+ string seen;
+ FileStream LockNotes(string dir){
+  for(int n=0;;n++){
+   try{return new FileStream(Path.Combine(dir,"memoria.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);}
+   catch(IOException){if(n==24)throw;System.Threading.Thread.Sleep(20);}
+  }
+ }
  SpeechRecognitionEngine mic;
  void Signal(string kind,string value){
   if(IsDisposed)return;
@@ -20,6 +28,12 @@ class MainWindow:Form {
  }
  void Voice(string msg){
   try{
+   if(msg=="voices"){
+    if(speaker==null)speaker=new SpeechSynthesizer();
+    var names=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it").Select(x=>x.VoiceInfo.Name).ToArray();
+    Signal("voices",new JavaScriptSerializer().Serialize(names));return;
+   }
+   if(msg=="choose"||msg.StartsWith("choose:")){chosen=msg=="choose"?"":msg.Substring(7);return;}
    if(msg.StartsWith("rate:")){
     if(speaker==null)speaker=new SpeechSynthesizer();
     speaker.Rate=int.Parse(msg.Substring(5));return;
@@ -27,7 +41,7 @@ class MainWindow:Form {
    if(msg=="stop"){if(speaker!=null)speaker.SpeakAsyncCancelAll();return;}
    if(msg.StartsWith("speak:")){
     if(speaker==null)speaker=new SpeechSynthesizer();
-    var v=speaker.GetInstalledVoices().First(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it");
+    var v=speaker.GetInstalledVoices().First(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it"&&(chosen==""||chosen==x.VoiceInfo.Name));
     speaker.SpeakAsyncCancelAll();speaker.SelectVoice(v.VoiceInfo.Name);speaker.SpeakAsync(msg.Substring(6));return;
    }
    if(msg=="dict"){
@@ -44,21 +58,26 @@ class MainWindow:Form {
  WebView2 web=new WebView2();
  static HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromMinutes(6),MaxResponseContentBufferSize=4000000};
  public class Packet{public string url{get;set;}public string key{get;set;}public string body{get;set;}}
- static string Archive(string data){
+ string Archive(string data){
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron");
   Directory.CreateDirectory(dir);
   string path=Path.Combine(dir,"memoria.dat");
   var scope=DataProtectionScope.CurrentUser;
-  if(data.Length==0)return File.Exists(path)?Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,scope)):"[]";
+  using(var guard=LockNotes(dir)){
+  var current=File.Exists(path)?Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,scope)):"[]";
+  if(data.Length==0)return seen=current;
+  if(seen!=current){seen=current;return "stale:"+current;}
   File.WriteAllBytes(path+".tmp",ProtectedData.Protect(Encoding.UTF8.GetBytes(data),null,scope));
   if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
-  return data;
+  return seen=data;
+  }
  }
  [STAThread] static void Main(){
   Application.EnableVisualStyles();
   Application.Run(new MainWindow());
  }
  MainWindow(){
+  FormClosed+=(s,e)=>{if(speaker!=null)speaker.Dispose();if(mic!=null)mic.Dispose();};
   Text="Neurotron";Width=820;Height=740;
   web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron","Profilo")};
   web.Dock=DockStyle.Fill;Controls.Add(web);

@@ -1,4 +1,4 @@
-# Neurotron · 0.3.0 in anteprima
+# Neurotron · 0.4.0 in anteprima
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -24,10 +24,14 @@ La memoria cresce con le tue annotazioni e correzioni esplicite. È cifrata loca
 
 1. Collega i dispositivi alla stessa rete privata. Sul PC chiudi il vecchio motore, installa uv se necessario, apri **Avvia WiFi.cmd** e **Neurotron.exe**. Il primo avvio scarica le dipendenze. Se richiesto, scegli l’IPv4 della rete domestica. Consenti TCP 18762 solo sulla rete privata. Non inoltrare porte dal router.
 2. In Second Brain su Android inserisci il codice privato completo mostrato nella console, inclusi i due caratteri |. Premi **Abbina al PC** e conferma. Non inviare il codice via chat o email. È una credenziale per leggere e modificare tutti i ricordi.
-3. Lascia il motore acceso e le app visibili. Ciascuna scambia i ricordi ogni 20 secondi. Attendi due cicli e verifica l’ora in Second Brain. Il telefono riprova al ritorno in primo piano. Offline i dati restano locali. Prima di chiudere verifica che le modifiche siano arrivate su entrambi.
-4. **Dimentica PC** ferma gli scambi successivi sul telefono. Per revocare tutti i codici chiudi il motore ed elimina solo %LOCALAPPDATA%\Neurotron\wifi.dat sul PC. Al riavvio abbina di nuovo. Ripeti anche al cambio di indirizzo del PC o alla scadenza annuale del certificato. Per evitare cambi frequenti prenota l’indirizzo sul router.
+3. Lascia il PC acceso, con **Avvia WiFi.cmd** in esecuzione. Puoi chiudere Neurotron.exe. In primo piano le app aggiornano i ricordi ogni 20 secondi. Offline le note restano locali.
+4. Sul telefono attiva **Sincronizza anche in background tramite Wi-Fi**. Verifica in Second Brain la data dell’ultimo scambio in background. Per disattivarlo togli la spunta. Se cambi abbinamento devi riattivarlo. Per una verifica immediata riapri Neurotron sul telefono.
 
-Il servizio HTTPS espone solo /sync, con verifica dell’impronta del certificato sul telefono. Le credenziali sono protette da DPAPI e Android Keystore. Il motore conserva in RAM le note scambiate. Usa una sola istanza del motore. Con **Avvia motore.cmd** la porta Wi-Fi resta chiusa. Il codice temporaneo per gli strumenti è separato. I limiti e le regole di fusione USB valgono anche per il Wi-Fi.
+Android programma lo scambio anche dopo il riavvio. L’intervallo richiesto è di 15 minuti. Risparmio energetico, rete assente e restrizioni di sistema possono ritardarlo. Dopo un arresto forzato riapri l’app e verifica la spunta. Il servizio richiede accesso allo stato della rete e il permesso di ripristinare il lavoro al riavvio. Vedi [Android Developers, JobInfo.Builder](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPeriodic(long)), consultato il 25 dicembre 2026.
+
+**Dimentica PC** ferma gli scambi successivi sul telefono. Per revocare tutti i codici chiudi il motore ed elimina solo %LOCALAPPDATA%\Neurotron\wifi.dat sul PC. Al riavvio abbina di nuovo. Ripeti anche al cambio di indirizzo del PC o alla scadenza annuale del certificato. Per evitare cambi frequenti prenota l’indirizzo sul router.
+
+Il servizio HTTPS espone solo /sync, con verifica dell’impronta del certificato sul telefono. Le credenziali sono protette da DPAPI e Android Keystore. Il motore Wi-Fi aggiorna direttamente lo stesso archivio cifrato di Neurotron.exe. Chiudi le versioni precedenti prima di aggiornare entrambi i dispositivi. Usa una sola istanza del motore. Con **Avvia motore.cmd** la porta Wi-Fi resta chiusa. Il codice temporaneo per gli strumenti è separato. I limiti e le regole di fusione USB valgono anche per il Wi-Fi.
 
 ## Second Brain via USB
 
@@ -37,10 +41,11 @@ In **Second Brain** premi **Sincronizza via USB** sul PC, poi sul telefono e anc
 
 ## Voce e Pilot
 
-Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi regolare la velocità e attivare la lettura automatica per la sessione. Ferma voce interrompe la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
+Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi scegliere una voce italiana installata, ascoltare un esempio con **Prova voce**, regolare la velocità e attivare la lettura automatica per la sessione. La lettura delle risposte omette i blocchi di codice e gli indirizzi web. Ferma voce e Nuova chat interrompono la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
 
 - **Pilot · controlla il PC** usa OpenUltron per leggere i controlli e agire su Windows. Per gli strumenti gestiti da ultron_brain compare anche una finestra con nome e parametri. Il controllo diretto di Pilot può compiere più gesti per richiesta. Conferma la richiesta sul PC solo se ne comprendi gli effetti. Premi Esc due volte per interrompere.
-- **Pilot · controlla Android** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Chiede conferma per aperture, tocchi, scrittura e Invio. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
+- **Pilot · Android senza USB** richiede Android 11 o successivo. Abilita Neurotron Pilot in Accessibilità. Seleziona questa modalità nelle impostazioni e prova «Apri la Calcolatrice» usando il nome esatto dell’app installata. Conferma la richiesta e poi l’apertura. Questa scorciatoia funziona senza modello. Per le azioni successive importa un GGUF ChatML sul telefono. Il modello elabora il testo dello schermo sul dispositivo e riceve solo il comando corrente, fino a 500 caratteri. Le app aperte possono usare Internet. Controlla ogni passaggio. Per interrompere premi STOP o due volte Volume giù. Disattiva il servizio dopo l’uso.
+- **Pilot · Android via USB** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Chiede conferma per aperture, tocchi, scrittura e Invio. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
 - Pilot e gli strumenti sono sperimentali. Possono sbagliare, modificare dati o contattare servizi esterni. Evita schermate sensibili e sorveglia ogni operazione. Un timeout della chat potrebbe lasciare in esecuzione il compito. OpenUltron può mantenere registri locali in %LOCALAPPDATA%/Neurotron/OpenUltron separati dalle note cifrate.
 
 ## Origine e stato al 25 dicembre 2026

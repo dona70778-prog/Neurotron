@@ -35,7 +35,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** An AI to ask: the address, key and settings the app already uses for chat. */
-class PilotRoute(val url: String, val key: String, val body: JSONObject)
+fun interface LocalModel { fun answer(system: String, user: String): String? }
+class PilotRoute(val url: String, val key: String, val body: JSONObject, val local: LocalModel?)
 
 /**
  * Pilot on the phone: reads the screen as a numbered list, asks the AI for the next steps, does them.
@@ -105,7 +106,10 @@ class PilotService : AccessibilityService() {
         // The app named first needs no AI to find it, and a slow one makes you wait.
         PilotRules.firstApp(request, apps().map { it.first })?.let { app ->
             show("Apro \"$app\"", listOf("STOP"))
-            did.add("open \"$app\" -> ${open(app, "")}")
+            val result = open(app, "")
+            if (PilotRules.justOpen(request, app))
+                return if (result == "ok") "Ho richiesto l’apertura di $app." else "Non riesco ad aprire $app."
+            did.add("open $app -> $result")
             settle()
         }
         repeat(ROUNDS) {
@@ -117,7 +121,9 @@ class PilotService : AccessibilityService() {
                 return if (did.isEmpty() && screen.pkg.isEmpty()) "Riattiva Neurotron Pilot nelle impostazioni di accessibilità."
                 else "Schermata protetta. Continua manualmente."
             show("Elaboro…", listOf("STOP"))
-            val reply = ask(routes, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}")
+            val recent = did.takeLast(4).joinToString("\n").takeLast(420)
+            val view = if (routes.firstOrNull()?.local != null) screen.text.take(1700) else screen.text
+            val reply = ask(routes, "Richiesta: $request\nPassaggi precedenti:\n$recent\nSchermo attuale:\n$view")
             var acted = false
             for (line in PilotRules.commands(reply)) {
                 val step = PilotRules.parse(line) ?: continue
@@ -128,7 +134,7 @@ class PilotService : AccessibilityService() {
                     val missing = PilotRules.unproved(step.text, screen.text) ?: return step.text
                     if (doubted) return "${step.text.trimEnd('.')}. Verifica il risultato. Non vedo $missing sullo schermo."
                     doubted = true
-                    did.add("done -> NOT accepted: the screen doesn't show $missing. Read what it shows, and do it again if it's wrong")
+                    did.add("done -> risultato non verificato, manca $missing sullo schermo")
                     acted = true
                     break
                 }
@@ -189,11 +195,11 @@ class PilotService : AccessibilityService() {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION && !w.isActive) continue // status and navigation bars
             guard(pkg)
             if (front.isEmpty() || w.isActive) front = pkg
-            if (pkg == packageName) { out.append("(Ultron itself is in front: open the app you need)\n"); continue }
+            if (pkg == packageName) { out.append("(Neurotron è in primo piano. Apri l’app richiesta)\n"); continue }
             out.append("App: ${appName(pkg)}\n")
             walk(root, pkg, items, out, seen)
         }
-        if (out.isEmpty()) out.append("(this screen shows me no buttons or text)")
+        if (out.isEmpty()) out.append("(nessun pulsante o testo visibile)")
         return Screen(front, PilotRules.listed(out.toString()).take(9000), items)
     }
 
@@ -203,18 +209,18 @@ class PilotService : AccessibilityService() {
         val use = n.isClickable || n.isEditable || n.isCheckable
         if (use || n.isScrollable) {
             val label = own.ifEmpty { if (use) inside(n) else "" }
-            val kind = when { n.isEditable -> "field"; n.isCheckable -> "switch"; n.isClickable -> "button"; else -> "scroll area" }
+            val kind = when { n.isEditable -> "campo"; n.isCheckable -> "interruttore"; n.isClickable -> "pulsante"; else -> "area scorrevole" }
             items.add(Item(n, label, pkg))
             out.append("#${items.size} $kind \"${PilotRules.redact(label.ifEmpty { codeName(n) })}\"")
-            if (n.isPassword) out.append(" (password: only the user may fill this)")
+            if (n.isPassword) out.append(" (password riservata all’utente)")
             else if (n.isEditable && !n.text.isNullOrEmpty() && !n.isShowingHintText) out.append(" = \"${PilotRules.redact(n.text.toString().take(200))}\"")
-            if (n.isCheckable) out.append(if (n.isChecked) " on" else " off")
-            if (n.isSelected) out.append(" selected")
-            if (!n.isEnabled) out.append(" greyed out")
+            if (n.isCheckable) out.append(if (n.isChecked) " attivo" else " disattivato")
+            if (n.isSelected) out.append(" selezionato")
+            if (!n.isEnabled) out.append(" disabilitato")
             out.append('\n')
             seen.add(label)
         } else if (own.isNotEmpty() && seen.none { own in it }) {
-            out.append("text \"${PilotRules.redact(own)}\"\n")
+            out.append("testo \"${PilotRules.redact(own)}\"\n")
         }
         for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, pkg, items, out, seen) }
     }
@@ -250,33 +256,33 @@ class PilotService : AccessibilityService() {
         val item = if (s.cmd == "click") {
             val (at, problem) = PilotRules.pick(screen.items.map { PilotRules.redact(it.label.ifEmpty { codeName(it.node) }) }, s.id, s.text)
             screen.items[at ?: return problem]
-        } else s.id?.let { screen.items.getOrNull(it - 1) ?: return "there is no #$it" }
-        if (item != null && (!item.node.refresh() || !item.node.isVisibleToUser)) return "#${s.id} is gone, look again"
+        } else s.id?.let { screen.items.getOrNull(it - 1) ?: return "elemento assente #$it" }
+        if (item != null && (!item.node.refresh() || !item.node.isVisibleToUser)) return "#${s.id} non è più disponibile"
         if (item != null) guard(item.pkg)
         return when (s.cmd) {
             "open" -> open(s.text, screen.pkg)
             "click" -> {
                 val n = item!!.node
-                if (n.isPassword) return "that is a password box: only the user may touch it"
+                if (n.isPassword) return "campo password riservato all’utente"
                 val label = own(n).ifEmpty { inside(n) } // as it reads now, not as it did before
                 val drafted = screen.items.any { it.node.isEditable && it.node.refresh() && !it.node.isShowingHintText && !it.node.text.isNullOrBlank() && !PilotRules.enterIsSafe(it.label, codeName(it.node)) }
                 if (!yes("Toccare \"${label.ifEmpty { "pulsante senza nome" }}\" in ${appName(item.pkg)}?"))
                     throw Stopped("Azione annullata.")
                 val already = if (n.isSelected) OPEN_ALREADY else ""
-                if (n.refresh() && (press(n) || tap(n))) "tapped \"${PilotRules.redact(label)}\"$already" else "the tap didn't work"
+                if (n.refresh() && (press(n) || tap(n))) "toccato \"${PilotRules.redact(label)}\"$already" else "tocco non riuscito"
             }
             "type" -> {
                 val n = item!!.node
                 if (n.isPassword) throw Stopped("Inserisci la password manualmente.")
                 if (!PilotRules.typable(s.text)) throw Stopped("Possibile numero di carta. Continua manualmente.")
-                if (!n.isEditable) return "#${s.id} is not a field"
+                if (!n.isEditable) return "#${s.id} non è un campo"
                 n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                if (!yes("Scrivere in ${appName(item.pkg)}?\n${s.text.take(120)}")) throw Stopped("Scrittura annullata.")
-                if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.text) })) "ok" else "typing didn't work"
+                if (!yes("Scrivere in ${appName(item.pkg)}?\n${s.text}")) throw Stopped("Scrittura annullata.")
+                if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.text) })) "ok" else "scrittura non riuscita"
             }
             "press" -> when (s.text) {
                 "enter" -> enter()
-                else -> if (performGlobalAction(when (s.text) { "back" -> GLOBAL_ACTION_BACK; "home" -> GLOBAL_ACTION_HOME; else -> GLOBAL_ACTION_NOTIFICATIONS })) "ok" else "that didn't work"
+                else -> if (performGlobalAction(when (s.text) { "back" -> GLOBAL_ACTION_BACK; "home" -> GLOBAL_ACTION_HOME; else -> GLOBAL_ACTION_NOTIFICATIONS })) "ok" else "operazione non riuscita"
             }
             "scroll" -> {
                 val target = item?.node ?: screen.items.map { it.node }.filter { it.isScrollable }.maxByOrNull { val r = Rect(); it.getBoundsInScreen(r); r.width() * r.height() }
@@ -292,19 +298,19 @@ class PilotService : AccessibilityService() {
                 val r = Rect().also { target?.getBoundsInScreen(it) }
                 if (r.isEmpty) r.set(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
                 if (swipe(r, s.text == "up")) { settle(); if (readOnce().text != screen.text) return "ok" }
-                if (target == null) "nothing scrolls here" else "it doesn't scroll further"
+                if (target == null) "nessuna area scorrevole" else "fine dello scorrimento"
             }
             else -> { SystemClock.sleep(s.text.toLong()); "ok" }
         }
     }
 
     private fun enter(): String {
-        val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field is selected"
+        val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "nessun campo selezionato"
         guard(f.packageName?.toString() ?: "")
         if (f.isPassword) throw Stopped("Inserisci la password manualmente.")
         if (!yes("Premere Invio in ${appName(f.packageName.toString())}? Potrebbe inviare il messaggio."))
             throw Stopped("Invio annullato.")
-        return if (f.refresh() && f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) "ok" else "Enter didn't work"
+        return if (f.refresh() && f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) "ok" else "invio non riuscito"
     }
 
     private fun press(n: AccessibilityNodeInfo): Boolean = n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -340,15 +346,15 @@ class PilotService : AccessibilityService() {
             val apps = apps()
             val want = name.trim().lowercase()
             val (label, pkg) = apps.firstOrNull { it.first.lowercase() == want } ?: apps.filter { want in it.first.lowercase() || it.first.lowercase() in want }.maxByOrNull { it.first.length }
-                ?: return "$NO_APP \"$name\" on this phone"
+                ?: return "$NO_APP \"$name\" sul telefono"
             if (PilotRules.blocked(pkg, label)) throw Stopped("App sensibile. Apri $label manualmente.")
-            if (pkg == front) return "$label is already open and in front: go on from this screen, don't open it again"
-            packageManager.getLaunchIntentForPackage(pkg) ?: return "$label can't be opened"
+            if (pkg == front) return "$label è già in primo piano, prosegui"
+            packageManager.getLaunchIntentForPackage(pkg) ?: return "$label non si può aprire"
         }
         val before = SystemClock.uptimeMillis()
         if (name.length > 200 || !yes("Consentire l’apertura di $name?")) throw Stopped("Apertura annullata.")
         check()
-        try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { return "it didn't open" }
+        try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { return "apertura non riuscita" }
         while (lastEvent < before && SystemClock.uptimeMillis() - before < 4000) SystemClock.sleep(50)
         SystemClock.sleep(600)
         return "ok"
@@ -364,6 +370,13 @@ class PilotService : AccessibilityService() {
 
     // --------------------------------------------------------------- asking
     private fun ask(routes: MutableList<PilotRoute>, user: String): String {
+        routes.singleOrNull()?.local?.let { model ->
+            check()
+            val output = model.answer(PilotRules.PROMPT, user)
+            check()
+            return output?.replace(Regex("(?s)<think>.*?</think>"), "")?.trim()?.takeIf { it.isNotBlank() }
+                ?: throw Stopped("Importa un GGUF ChatML compatibile e riprova con una richiesta più breve.")
+        }
         refused = 0
         val said = PilotRules.quickest(routes, 6_000, { check(); SystemClock.sleep(2_000) }) { r ->
             check()
@@ -378,7 +391,7 @@ class PilotService : AccessibilityService() {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.setRequestProperty("Authorization", "Bearer ${r.key}")
-                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", PilotRules.PROMPT + "\nWrite final summaries in Italian. Keep command names unchanged.")).put(JSONObject().put("role", "user").put("content", user))
+                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", PilotRules.PROMPT)).put(JSONObject().put("role", "user").put("content", user))
                 val body = JSONObject(r.body.toString()).put("messages", messages).put("stream", false)
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 if (c.responseCode != 200) { refused = c.responseCode; return@quickest null }
@@ -424,12 +437,24 @@ class PilotService : AccessibilityService() {
             bar = this
         }
         box.removeAllViews()
-        box.addView(TextView(this).apply { this.text = "Neurotron · $text"; setTextColor(Color.WHITE); textSize = 14f; maxLines = 4 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val detail = TextView(this).apply {
+            this.text = "Neurotron · $text"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxHeight = resources.displayMetrics.heightPixels / 3
+            movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
+        }
+        box.addView(detail, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         for (b in buttons ?: emptyList()) box.addView(Button(this).apply {
             this.text = b
             isAllCaps = false
             filterTouchesWhenObscured = true
-            setOnClickListener { if (b == "STOP") halt("Pilot interrotto.") else answers.offer(b == "Sì") }
+            setOnClickListener {
+                if (b == "STOP") halt("Pilot interrotto.")
+                else if (answers.offer(b == "Sì")) {
+                    for (i in 0 until box.childCount) box.getChildAt(i).isEnabled = false
+                }
+            }
         })
     }
 
@@ -440,8 +465,8 @@ class PilotService : AccessibilityService() {
 
     companion object {
         const val ROUNDS = 25 // screens looked at per request
-        private const val NO_APP = "no app called"
-        private const val OPEN_ALREADY = ", which was already selected: if that is all the request asked for, say done"
+        private const val NO_APP = "app non trovata"
+        private const val OPEN_ALREADY = ", già selezionato"
         @Volatile var on: PilotService? = null
     }
 }

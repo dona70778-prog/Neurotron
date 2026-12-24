@@ -18,7 +18,7 @@ records={}
 lock=threading.Lock()
 drive=threading.Lock()
 brain._GUARD_OUTRO+=" Rispondi in italiano. Ti chiami Neurotron."
-pilot_mode.PROMPT+=" Keep command names in English. Write all spoken replies and summaries in Italian."
+pilot_mode.PROMPT+=" Mantieni i nomi dei comandi in inglese. Scrivi in italiano tutte le risposte e i riepiloghi."
 
 # llama.cpp b5401 accetta gli strumenti soltanto senza streaming.
 def completion(messages, own_browser=True, **kwargs):
@@ -121,6 +121,9 @@ def sync(data:dict):
     global records
     with lock:
         try:
+            if wifi_token:
+                from wifi import persist
+                return {"records":persist(merge,data.get("records"))}
             records=merge(records,data.get("records"))
         except ValueError:
             raise HTTPException(409,"Archivio incompatibile o pieno")
@@ -161,6 +164,8 @@ def act(request:Request,data:dict):
 
 if __name__=="__main__":
     if os.getenv("NEURO_WIFI")=="1":
+        print("Il servizio Wi-Fi sincronizza anche a finestra chiusa. Chiudi questa console per fermarlo.",flush=True)
+        wifi_token=secrets.token_urlsafe(24)
         import wifi
         wifi_token=wifi.start(sync)
     print("Codice temporaneo per entrambe le app:",token,flush=True)

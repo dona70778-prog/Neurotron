@@ -79,3 +79,36 @@ def start(sync):
     print('Codice privato per Second Brain su Android (non condividerlo):')
     print(ip+'|'+pin+'|'+data['token'],flush=True)
     return data['token']
+
+
+def persist(merge, incoming):
+    """Aggiorna l'archivio DPAPI anche quando Neurotron.exe è chiuso."""
+    import win32file
+    import time
+    folder=Path(os.environ["LOCALAPPDATA"])/"Neurotron"
+    path=folder/"memoria.dat"
+    for attempt in range(25):
+        try:
+            handle=win32file.CreateFile(str(folder/"memoria.lock"),win32file.GENERIC_WRITE,0,
+                        None,win32file.OPEN_ALWAYS,win32file.FILE_ATTRIBUTE_NORMAL,None)
+            break
+        except win32file.error as exc:
+            if exc.winerror!=32 or attempt==24:
+                raise
+            time.sleep(.02)
+    try:
+        current=json.loads(win32crypt.CryptUnprotectData(path.read_bytes(),None,None,None,1)[1]) if path.exists() else []
+        local=merge({},current)
+        combined=merge(local,incoming)
+        rows=sorted(combined.values(),key=lambda x:-x["date"])
+        if rows!=current:
+            raw=json.dumps(rows,ensure_ascii=False,separators=(",",":")).encode()
+            encrypted=win32crypt.CryptProtectData(raw,None,None,None,None,1)
+            with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+                tmp.write(encrypted)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp.name,path)
+        return rows
+    finally:
+        handle.Close()

@@ -1,1 +1,1 @@
-<resources><string name="pilot_about">Neurotron Pilot legge lo schermo e può agire sul telefono. I testi vengono inviati al modello sul PC via USB durante la richiesta. Per interrompere premi STOP o due volte Volume giù.</string></resources>
+<resources><string name="pilot_about">Neurotron Pilot legge lo schermo e può agire sul telefono. In modalità locale lo schermo è elaborato sul telefono. Solo scegliendo USB il testo viene inviato al PC. Per interrompere premi STOP o due volte Volume giù.</string></resources>

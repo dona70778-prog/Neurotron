@@ -23,4 +23,46 @@ wifiReply('{"records":[{"date":1,"id":"n","deleted":true}]}')
 assert.equal(JSON.parse(saved)[0].deleted,true)
 `)
 check(assert)
-console.log("Nove verifiche superate")
+const reconcile=new Function(code.slice(code.indexOf('function reconcile'),code.indexOf('function loaded'))+';return reconcile')()
+const row={id:'a',text:'pane',date:11},deleted={id:'a',deleted:true,date:11},other={id:'b',text:'olio',date:12}
+assert.deepEqual(reconcile([deleted],[row,other]),[other,deleted])
+assert.deepEqual(reconcile([other,row],[deleted]),[other,deleted])
+assert.throws(()=>reconcile([row],[{...row,text:'sale'}]))
+assert.throws(()=>reconcile([],Array.from({length:501},(_,id)=>({...row,id:String(id)}))))
+const say=new Function('action',code.slice(code.indexOf('function say'),code.indexOf("el('voices').onchange"))+';return say')
+say((op,text)=>assert.equal(text,'Visita Roma codice omesso'))('Visita [Roma](https://esempio.it) ```js alert(1)```')
+console.log("Quattordici verifiche superate")
+
+// Avvio completo della pagina con ponte Android simulato.
+const controls={},get=id=>controls[id]??={value:'',options:Array.from({length:7},()=>({})),form:{},replaceChildren(){},append(){},focus(){}}
+const doc={hidden:false,getElementById:get,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(k,f){this[k]=f}}
+let enabled=false,request,visibleData='[]',permit=false
+const Android={action(){},paired:()=>true,enabled:()=>enabled,lastSync:()=>0,background:on=>{enabled=on;return true},
+ archive:data=>visibleData=data||visibleData,request:raw=>{request=JSON.parse(raw)}}
+require('node:vm').runInNewContext(code,{document:doc,window:{Android},Android,confirm:()=>permit,setInterval(){},setTimeout(){}})
+assert.equal(get('mode').options[6].disabled,false)
+get('mode').value='offline'
+get('mode').onchange()
+assert.equal(get('pc').hidden,true)
+assert.equal(get('import').hidden,false)
+get('token').value='codice-di-prova'
+get('q').value='Apri la Calcolatrice'
+const sendMessage=()=>get('q').form.onsubmit({preventDefault(){}})
+sendMessage()
+assert.equal(request,undefined)
+permit=true
+sendMessage()
+assert.equal(request.url,'offline')
+assert.equal(request.key,'')
+assert.equal(JSON.parse(request.body).messages.at(-1).content,'Apri la Calcolatrice')
+get('background').checked=true
+get('background').onchange()
+assert.equal(enabled,true)
+visibleData=JSON.stringify([row])
+doc.visibilitychange()
+assert.equal(request.url,'wifi')
+assert.deepEqual(JSON.parse(request.body).records,[row])
+get('background').checked=false
+get('background').onchange()
+assert.equal(enabled,false)
+console.log("Ponte Android simulato verificato")

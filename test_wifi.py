@@ -28,9 +28,17 @@ class Rete(unittest.TestCase):
                 a={'date':1,'id':'a','text':'Città'}
                 b={'date':2,'id':'b','text':'Telefono'}
                 self.assertEqual(pc.post('/sync',json={'records':[a]}).status_code,200)
+                disk=path.with_name("memoria.dat")
+                self.assertNotIn("Città".encode(),disk.read_bytes())
+                m.records={}
+                self.assertEqual(wifi.persist(m.merge,[]),[a])
                 self.assertEqual(phone.post('/sync',json={'records':[b]},headers=h).json()['records'],[b,a])
                 self.assertEqual(pc.post('/sync',json={'records':[a]}).json()['records'],[b,a])
                 phone.post('/sync',json={'records':[dict(b,deleted=True)]},headers=h).raise_for_status()
+                self.assertTrue(wifi.persist(m.merge,[])[0]['deleted'])
+                saved=disk.read_bytes()
+                self.assertEqual(phone.post('/sync',json={'records':[dict(a,text='Altro')]},headers=h).status_code,409)
+                self.assertEqual(saved,disk.read_bytes())
                 self.assertTrue(pc.post('/sync',json={'records':[b]}).json()['records'][0]['deleted'])
 
 if __name__=='__main__':

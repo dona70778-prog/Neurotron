@@ -1155,7 +1155,7 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
     from ultron import owner_lock
 
     if not owner_lock.allowed(name):
-        return "Owner lock is on: only you can change me. Turn it off in Settings to allow this."
+        return "Blocco attivo. Solo il proprietario può modificare la configurazione."
     if (
         name == "self_dev"
         and args.get("action") in ("start", "go", "apply", "note")
@@ -1401,9 +1401,9 @@ def _restart() -> str:
     from ultron import owner_lock
 
     if not owner_lock.allowed("restart"):
-        return "Owner lock is on: only you can restart me. Turn it off in Settings to allow this."
+        return "Blocco attivo. Solo il proprietario può riavviare il servizio."
     _RESTART["at"] = time.time()
-    return "Restarting now. I'll be back in about thirty seconds."
+    return "Riavvio in corso. Attendi circa trenta secondi."
 
 
 # Steps that change what's on screen; reads (desktop_elements, browser_read) carry page text.
@@ -1485,7 +1485,7 @@ _VOICE_SETUP = {"at": 0.0}  # the Ultron window opens its voice setup when this 
 
 def _voice_setup() -> str:
     _VOICE_SETUP["at"] = time.time()
-    return "Opening the voice setup. Read each sentence on screen when you're ready."
+    return "Apro la configurazione vocale. Leggi le frasi sullo schermo quando vuoi iniziare."
 
 
 # The Ultron window follows this; "mini": the desktop app floats it small on top.
@@ -1495,21 +1495,21 @@ _VISION = {"at": 0.0, "on": False, "mini": False}
 def _vision(on: bool) -> str:
     _VISION.update(at=time.time(), on=on, mini=False)
     if on:
-        return "Vision mode on. Show me anything and ask."
-    return "Vision mode off."
+        return "Modalità visiva attiva. Inquadra un oggetto e fai una domanda."
+    return "Modalità visiva disattivata."
 
 
 def _forget_voice() -> str:
     from ultron import voice_id
 
     if voice_id.forget():
-        return "Done. I'll answer any voice again."
-    return "I haven't learned your voice yet, so there's nothing to forget."
+        return "Fatto. Ora rispondo di nuovo a tutte le voci."
+    return "Non ci sono profili vocali da eliminare."
 
 
 def _pilot(on: bool) -> str:
     if on and not desktop_control_enabled():
-        return "Pilot mode needs desktop control, which is off or not on Windows here."
+        return "Pilot richiede il controllo del desktop di Windows. Verifica che sia disponibile e attivo."
     from ultron.server import pilot_mode
 
     return pilot_mode.set_on(on)
@@ -1803,7 +1803,7 @@ def _instant(conv: str, said: str) -> str | None:
                 return None
         result = _run_tool(conv, name, args, said)
         if name == "desktop_keys" and result.startswith("Pressed"):
-            return "Done."  # not the whole window title, out loud
+            return "Fatto."  # not the whole window title, out loud
         return _FINAL.pop(conv, result)  # read_screen's private answer
     return None
 
