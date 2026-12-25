@@ -1,16 +1,16 @@
-# Neurotron · 0.4.2 in anteprima
+# Neurotron · 0.4.3 in anteprima
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
 Su Windows estrai tutto lo ZIP e apri Neurotron.exe. Servono .NET Framework 4.8 e Microsoft Edge WebView2. L'eseguibile non ha firma Authenticode. Su Android usa l'APK firmato e una WebView aggiornata.
 
-## Novità della 0.4.2
+## Novità della 0.4.3
 
-Il nucleo lascia spazio a un volto verde fluo quando Neurotron parla. Tocca il volto per interrompere la lettura. Su PC puoi anche premere Spazio con la pagina a fuoco. Con le animazioni ridotte il volto resta fermo. Il movimento della bocca è indicativo e segue gli eventi disponibili del sintetizzatore.
+Il nucleo verde fluo resta al centro anche durante la lettura. Toccalo per interrompere la voce. Anteprime della lettura con dati simulati su [Windows](https://github.com/dona70778-prog/Neurotron/blob/v0.4.3/docs/anteprime/Nucleo-Windows.png) e [Android](https://github.com/dona70778-prog/Neurotron/blob/v0.4.3/docs/anteprime/Nucleo-Android.png).
+
+Al primo comando Pilot controlla la richiesta e autorizza la sessione sul dispositivo da controllare. I comandi successivi e i gesti ordinari non richiedono un altro sì. Per revocare il consenso scegli **Termina sessione Pilot**, cambia modalità o inizia una nuova chat. La sessione scade dopo 10 minuti di inattività. Su Android si chiude anche a schermo spento. Il permesso di Accessibilità di Android, la condivisione dei ricordi e le conferme dell’assistente sono separati. Su Windows aggiorna anche il motore e riavvialo.
 
 Apri **Impostazioni**, scegli una voce italiana e una delle cinque velocità, poi seleziona **Prova voce**. Su Android la scelta automatica privilegia le voci locali italiane di qualità più alta dichiarata dal motore. Se mancano, installa i dati vocali italiani e riapri l’app. Orari, percentuali, importi e alcune sigle vengono adattati per la sola lettura.
-
-Anteprime simulate della lettura su [Windows](https://github.com/dona70778-prog/Neurotron/blob/v0.4.2/docs/anteprime/Volto-Windows.png) e [Android](https://github.com/dona70778-prog/Neurotron/blob/v0.4.2/docs/anteprime/Volto-Android.png).
 
 ## Novità della 0.4.1
 
@@ -20,7 +20,7 @@ L’interfaccia viola con il nucleo verde fluo è comune a Windows e Android. To
 
 Su Android la chat si adatta alla tastiera e alle barre di sistema. Puoi inviare dalla tastiera o con **Invia**. Installa l’APK sopra la 0.4.0 senza disinstallare. Il formato del Second Brain rimane invariato.
 
-Con Pilot sul telefono prova «Puoi aprire la Calcolatrice?» o «Aprimi l’app Calcolatrice, per favore». Controlla il comando nella prima finestra e il nome e il pacchetto nella seconda. La barra mostra il tempo rimasto. Dopo 45 secondi senza risposta Pilot annulla l’azione. Se più pacchetti hanno lo stesso nome, apri l’app manualmente. Pilot verifica l’app in primo piano e ricontrolla i controlli prima di toccare, scrivere o inviare.
+Con Pilot sul telefono prova «Puoi aprire la Calcolatrice?» o «Aprimi l’app Calcolatrice, per favore». Controlla il primo comando nella barra di Pilot. La barra mostra il tempo rimasto. Dopo 45 secondi senza risposta Pilot annulla l’azione. Se più pacchetti hanno lo stesso nome, apri l’app manualmente. Pilot verifica l’app in primo piano e ricontrolla i controlli prima di toccare, scrivere o inviare.
 
 ## Prima conversazione
 
@@ -61,9 +61,9 @@ In **Second Brain** premi **Sincronizza via USB** sul PC, poi sul telefono e anc
 
 Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi scegliere una voce italiana installata, ascoltare un esempio con **Prova voce**, regolare la velocità e attivare la lettura automatica per la sessione. La lettura delle risposte omette i blocchi di codice e gli indirizzi web. Ferma voce e Nuova chat interrompono la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
 
-- **Pilot · controlla il PC** usa OpenUltron per leggere i controlli e agire su Windows. Per gli strumenti gestiti da ultron_brain compare anche una finestra con nome e parametri. Il controllo diretto di Pilot può compiere più gesti per richiesta. Conferma la richiesta sul PC solo se ne comprendi gli effetti. Premi Esc due volte per interrompere.
-- **Pilot · Android senza USB** richiede Android 11 o successivo. Abilita Neurotron Pilot in Accessibilità. Seleziona questa modalità nelle impostazioni e prova «Apri la Calcolatrice» usando il nome esatto dell’app installata. Conferma la richiesta e poi l’apertura. Questa scorciatoia funziona senza modello. Per le azioni successive importa un GGUF ChatML sul telefono. Il modello elabora il testo dello schermo sul dispositivo e riceve solo il comando corrente, fino a 500 caratteri. Le app aperte possono usare Internet. Controlla ogni passaggio. Per interrompere premi STOP o due volte Volume giù. Disattiva il servizio dopo l’uso.
-- **Pilot · Android via USB** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Chiede conferma per aperture, tocchi, scrittura e Invio. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
+- **Pilot · controlla il PC** usa OpenUltron per leggere i controlli e agire su Windows. Il consenso vale per le azioni ordinarie della sessione. Sorveglia ogni gesto. Gli strumenti esterni a Pilot mantengono le proprie conferme. Premi Esc due volte per interrompere.
+- **Pilot · Android senza USB** richiede Android 11 o successivo. Abilita Neurotron Pilot in Accessibilità. Seleziona questa modalità nelle impostazioni e prova «Apri la Calcolatrice» usando il nome esatto dell’app installata. Autorizza la sessione alla prima richiesta. Questa scorciatoia funziona senza modello. Per le azioni successive importa un GGUF ChatML sul telefono. Il modello elabora il testo dello schermo sul dispositivo e riceve solo il comando corrente, fino a 500 caratteri. Le app aperte possono usare Internet. Controlla ogni passaggio. Per interrompere premi STOP o due volte Volume giù. Disattiva il servizio dopo l’uso.
+- **Pilot · Android via USB** richiede Android 11+, il collegamento USB e il modello sul PC. Abilita Neurotron Pilot in Accessibilità. Durante il compito invia il testo delle schermate al PC. Può aprire app e scorrere. Come nella modalità locale, lascia all’utente le azioni riconosciute come sensibili e gli invii fuori dai campi di ricerca o indirizzo riconosciuti. Premi STOP o due volte Volume giù per fermarlo. Disabilita il servizio dopo l’uso.
 - Pilot e gli strumenti sono sperimentali. Possono sbagliare, modificare dati o contattare servizi esterni. Evita schermate sensibili e sorveglia ogni operazione. Un timeout della chat potrebbe lasciare in esecuzione il compito. OpenUltron può mantenere registri locali in %LOCALAPPDATA%/Neurotron/OpenUltron separati dalle note cifrate.
 
 ## Origine e stato al 25 dicembre 2026

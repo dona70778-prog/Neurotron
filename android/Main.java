@@ -66,7 +66,21 @@ public class Main extends android.app.Activity {
   w.post(()->{if(!isDestroyed())w.evaluateJavascript("nativeEvent("+JSONObject.quote(type)+","+JSONObject.quote(text)+")",null);});
  }
  File model(){return new File(getFilesDir(),"locale.gguf");}
- protected void onDestroy(){reading++;if(voice!=null){voice.stop();voice.shutdown();}super.onDestroy();}
+ private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
+  public void onReceive(android.content.Context c,Intent intent){
+   if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
+    stopPilot();
+    if(w!=null)w.evaluateJavascript("if(typeof endPilot==='function')endPilot()",null);
+   }
+  }
+ };
+ private void stopPilot(){
+  if(android.os.Build.VERSION.SDK_INT>=30){
+   com.ultron.phone.PilotService pilot=com.ultron.phone.PilotService.Companion.getOn();
+   if(pilot!=null)pilot.halt("Sessione Pilot terminata.");
+  }
+ }
+ protected void onDestroy(){unregisterReceiver(screenOff);stopPilot();reading++;if(voice!=null){voice.stop();voice.shutdown();}super.onDestroy();}
  protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(result!=RESULT_OK||data==null){if(request==20)event("info","Dettatura annullata.");return;}
@@ -102,6 +116,7 @@ public class Main extends android.app.Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);
+  registerReceiver(screenOff,new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
   voice=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS)runOnUiThread(this::initItalian);});
   w=new WebView(this);
   // Ridimensiona la WebView stessa. Il padding interno non riduce il viewport HTML.
@@ -132,6 +147,7 @@ public class Main extends android.app.Activity {
   w.loadUrl("file:///android_asset/index.html");
  }
  public class Bridge{
+  @JavascriptInterface public void endPilot(){stopPilot();}
   @JavascriptInterface public void action(String op,String text){
    runOnUiThread(()->{
     try{
@@ -187,8 +203,9 @@ public class Main extends android.app.Activity {
   @JavascriptInterface public long lastSync(){return getSharedPreferences("archivio",0).getLong("ultimo",0);}
   @JavascriptInterface public void request(String raw){
    new Thread(()->{
-    String result="";boolean wifi=false;
-    try{JSONObject p=new JSONObject(raw);wifi="wifi".equals(p.getString("url"));result=p.getString("url").matches("phone|offline")?phone(p):p.getString("url").equals("gguf")?infer(p):memory.post(p,null,null);}catch(Exception|UnsatisfiedLinkError ignored){}
+    String result="";boolean wifi=false,closing=false;
+    try{JSONObject p=new JSONObject(raw);closing="http://127.0.0.1:18761/pilot/end".equals(p.getString("url"));wifi="wifi".equals(p.getString("url"));result=p.getString("url").matches("phone|offline")?phone(p):p.getString("url").equals("gguf")?infer(p):memory.post(p,null,null);}catch(Exception|UnsatisfiedLinkError ignored){}
+    if(closing)return;
     String js=(wifi?"wifiReply(":"receive(")+JSONObject.quote(result)+")";
     w.post(()->{if(!isDestroyed())w.evaluateJavascript(js,null);});
    }).start();
@@ -200,7 +217,9 @@ public class Main extends android.app.Activity {
    com.ultron.phone.PilotService pilot=com.ultron.phone.PilotService.Companion.getOn();
    if(pilot==null)reply="Attiva Neurotron Pilot nelle impostazioni di Accessibilità di Android e riprova.";
    else{
-    org.json.JSONArray msgs=new JSONObject(p.getString("body")).getJSONArray("messages");
+    JSONObject data=new JSONObject(p.getString("body"));
+    String id=data.optString("pilotId","");
+    org.json.JSONArray msgs=data.getJSONArray("messages");
     boolean offline="offline".equals(p.getString("url"));
     String task=msgs.getJSONObject(msgs.length()-1).getString("content").trim();
     if(task.length()>500)return new JSONObject().put("text","Riduci il comando Pilot a 500 caratteri.").toString();
@@ -211,7 +230,8 @@ public class Main extends android.app.Activity {
       byte[] out=generate(model().getPath(),prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8));
       return out==null?null:new String(out,java.nio.charset.StandardCharsets.UTF_8);
     }:null);
-    reply=pilot.fly(task,java.util.Collections.singletonList(route));
+    reply=pilot.fly(task,java.util.Collections.singletonList(route),id);
+    return new JSONObject().put("text",reply).put("pilotActive",pilot.authorized(id,route)).toString();
    }
   }
   return new JSONObject().put("text",reply).toString();

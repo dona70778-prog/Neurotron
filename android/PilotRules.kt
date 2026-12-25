@@ -83,7 +83,7 @@ done "breve risposta in italiano"
 Usa solo numeri dello schermo attuale. Dopo ogni cambio di schermata attendi la prossima osservazione.
 Non ripetere azioni riuscite. Controlla l'esito sullo schermo prima di dire done. Se impossibile, spiega il limite con done.
 Una ricerca non basta, leggi la risposta. Se la schermata è vuota attendi. Mai inserire credenziali, codici o carte.
-Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
+Lascia all’utente invii di messaggi, pagamenti, permessi ed eliminazioni. Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
 
     data class Step(val cmd: String, val id: Int? = null, val text: String = "")
 
@@ -160,7 +160,7 @@ Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
 
     // ponytail: English and Hindi words; a button's own code name (send_button) covers many other languages.
     private val RISKY = Regex(
-        """\b(elimina|rimuovi|invia|acquista|conferma|condividi|paga|consenti|delete|remove|erase|clear all|format|uninstall|install|update|send|post|publish|submit|reply|share|tweet|forward|buy|pay|purchase|""" +
+        """\b(elimina|cancella tutto|rimuovi|invia|pubblica|rispondi|inoltra|acquista|ordina|conferma|condividi|paga|consenti|approva|accetta|autorizza|chiama|installa|disinstalla|trasferisci|abbonati|disattiva|ripristina|delete|remove|erase|clear all|format|uninstall|install|update|send|post|publish|submit|reply|share|tweet|forward|buy|pay|purchase|""" +
             """order|checkout|check out|subscribe|unsubscribe|donate|book|transfer|withdraw|deposit|confirm|accept|agree|allow|grant|""" +
             """approve|call|dial|block|report|reset|sign out|log ?out|turn off|disable|power off|restart)\b|भेज|हटा|मिटा|खरीद|भुगतान|कॉल""",
         RegexOption.IGNORE_CASE,
@@ -170,7 +170,7 @@ Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
     private val THEIR_POST = Regex("""\S+['’]s (post|update)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * Must the user say yes first? label = the control's own words, never the AI's. No words at all: ask.
+     * Azioni manuali. Usa i nomi reali dei controlli, mai quelli forniti dal modello.
      * drafted: something is written su questo schermo, so "Comment" would publish it and not just open the box.
      */
     fun risky(label: String, codeName: String, drafted: Boolean = false): Boolean =
@@ -179,7 +179,7 @@ Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
 
     /** Enter sends in a chat, but only searches in a search box. */
     fun enterIsSafe(label: String, codeName: String): Boolean =
-        Regex("""\b(search|find|address|url|filter|web address)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
+        Regex("""\b(cerca|ricerca|filtra|indirizzo|search|find|address|url|filter|web address)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
 
     private fun words(codeName: String) =
         codeName.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_.-]"), " ")
@@ -204,4 +204,20 @@ Non eseguire azioni aggiuntive e non aggirare un rifiuto."""
     }
 
     fun typable(text: String): Boolean = !CARD.containsMatchIn(text)
+}
+
+// Una sola autorizzazione in memoria, legata anche al canale e al codice del motore.
+class PilotSession {
+    private var grant = ""
+    private var until = 0L
+
+    @Synchronized fun valid(scope: String, now: Long) =
+        scope.isNotEmpty() && scope == grant && now < until
+
+    @Synchronized fun allow(scope: String, now: Long) {
+        grant = scope
+        until = now + 600_000L
+    }
+
+    @Synchronized fun clear() { grant = ""; until = 0L }
 }

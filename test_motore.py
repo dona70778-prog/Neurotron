@@ -52,6 +52,41 @@ class Prove(unittest.TestCase):
         res=self.c.post("/pilot",headers=self.h,json=body)
         self.assertIn("Prova riuscita",res.json()["text"])
         self.assertFalse(m.pilot_mode.active())
+ def test_sessione(self):
+    body={"messages":[{"role":"user","content":"Apri Calcolatrice"}],"session":"test","pilotId":"a"*32}
+    def send():
+        return self.c.post("/pilot",headers=self.h,json=body).json()
+    with patch.object(m.ctypes.windll.user32,"MessageBoxW",return_value=6) as ask, \
+         patch.object(m,"original_tool",return_value="ok") as run, \
+         patch.object(m.pilot_mode,"_cursor"), patch.object(m.pilot_mode,"_Stop"):
+        self.assertTrue(send()["pilotActive"])
+        self.assertTrue(send()["pilotActive"])
+        self.assertEqual(ask.call_count,1)
+        self.assertEqual(run.call_count,2)
+        with patch.object(m,"PILOT_IDLE",0):
+            send()
+        send()
+        self.assertEqual(ask.call_count,2)
+        self.assertEqual(self.c.post("/pilot/end",json=body).status_code,403)
+        self.c.post("/pilot/end",headers=self.h,json=body)
+        send()
+        self.assertEqual(ask.call_count,3)
+        body["pilotId"]="b"*32
+        ask.return_value=7
+        self.assertIn("annullata",send()["text"])
+        self.assertIn("annullata",send()["text"])
+        self.assertEqual(ask.call_count,5)
+        self.assertEqual(run.call_count,5)
+        self.assertIsNone(m.pilot_grant)
+        ask.return_value=6
+        with patch.object(m.brain,"ultron_reply",side_effect=lambda *a:{"text":m.confirm_tool("assistente","desktop_click",{})}):
+            send()
+            self.assertEqual(ask.call_count,7)
+        with patch.object(m.brain,"ultron_reply",side_effect=lambda *a:m.pilot_mode.STATE.update(status="stopped") or {"text":"STOP"}):
+            self.assertNotIn("pilotActive",send())
+            self.assertIsNone(m.pilot_grant)
+        body["pilotId"]="invalido"
+        self.assertEqual(self.c.post("/pilot",headers=self.h,json=body).status_code,400)
  def test_locale(self):
     if not m.os.getenv("GGUF_TEST"): self.skipTest("Imposta GGUF_TEST e LLAMA_TEST")
     proc=subprocess.Popen([m.os.environ["LLAMA_TEST"],"-m",m.os.environ["GGUF_TEST"],"--host","127.0.0.1","--port","18081","--alias","neurotron","-c","16384","-t","4","-tb","4","--jinja","--no-webui"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)

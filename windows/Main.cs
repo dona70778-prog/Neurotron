@@ -110,7 +110,7 @@ class MainWindow:Form {
     web.CoreWebView2.NewWindowRequested+=(s,e)=>e.Handled=true;
     bool initial=true; web.CoreWebView2.NavigationStarting+=(s,e)=>{e.Cancel=!initial;initial=false;};
     web.CoreWebView2.WebMessageReceived+=async(s,e)=>{
-     string result="";bool wifi=false;
+     string result="";bool wifi=false,closing=false;
      try{
       string raw=e.TryGetWebMessageAsString();
       if(raw.StartsWith("voice:")){Voice(raw.Substring(6));return;}
@@ -121,6 +121,7 @@ class MainWindow:Form {
        return;
       }
       var p=new JavaScriptSerializer{MaxJsonLength=8000000}.Deserialize<Packet>(raw);
+      closing=p.url=="http://127.0.0.1:18761/pilot/end";
       wifi=p.url=="wifi";
       if(wifi){
        string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron","wifi.dat");
@@ -138,7 +139,7 @@ class MainWindow:Form {
        }
       }
      }catch(Exception){}
-     if(!web.IsDisposed)web.CoreWebView2.PostWebMessageAsString((wifi?"wifi:":"")+result);
+     if(!closing && !web.IsDisposed)web.CoreWebView2.PostWebMessageAsString((wifi?"wifi:":"")+result);
     };
     using(var reader=new StreamReader(typeof(MainWindow).Assembly.GetManifestResourceStream("index.html")))web.NavigateToString(reader.ReadToEnd());
    }catch(Exception){MessageBox.Show("Verifica che Microsoft Edge WebView2 sia installato e che lo ZIP sia stato estratto.","Neurotron");Close();}

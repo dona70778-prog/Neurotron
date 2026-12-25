@@ -1,5 +1,5 @@
 """Neurotron. Ponte locale per OpenUltron e Second Brain."""
-import os, sys, secrets, threading, ctypes, json
+import os, sys, secrets, threading, ctypes, json, time, re
 from pathlib import Path
 os.environ["OPENJARVIS_HOME"]=str(Path(os.environ["LOCALAPPDATA"])/"Neurotron"/"OpenUltron")
 sys.path.insert(0,str(Path(__file__).resolve().parent/'originale'/'src'))
@@ -17,6 +17,9 @@ token=secrets.token_hex(10)
 records={}
 lock=threading.Lock()
 drive=threading.Lock()
+pilot_context=threading.local()
+pilot_grant=None
+PILOT_IDLE=600
 brain._GUARD_OUTRO+=" Rispondi in italiano. Ti chiami Neurotron."
 pilot_mode.PROMPT+=" Mantieni i nomi dei comandi in inglese. Scrivi in italiano tutte le risposte e i riepiloghi."
 
@@ -42,6 +45,9 @@ def confirm_tool(conv,name,args,said=""):
     labels={"desktop_click":"Fai clic","desktop_elements":"Leggi gli elementi della finestra",
             "desktop_point":"Sposta il puntatore","desktop_type":"Scrivi testo","desktop_keys":"Premi tasti",
             "desktop_scroll":"Scorri la finestra","open_app":"Apri applicazione","open_website":"Apri sito"}
+    if (getattr(pilot_context,"running",False) and name in labels
+            and not declined.is_set() and len(detail)<=1500):
+        return original_tool(conv,name,args,said)
     action=labels.get(name,"Esegui strumento") + " (" + name + ")"
     question=f"Consenti questa operazione?\n\n{action}\n{detail}"
     if (declined.is_set() or len(question)>1600 or
@@ -51,6 +57,17 @@ def confirm_tool(conv,name,args,said=""):
     return original_tool(conv,name,args,said)
 
 brain._run_tool=confirm_tool
+
+# Una richiesta alla rotta Pilot può essere una semplice domanda all’assistente.
+# Limita il consenso agli strumenti invocati dal ciclo di controllo effettivo.
+original_pilot=pilot_mode.run
+def run_pilot(*args,**kwargs):
+    pilot_context.running=getattr(pilot_context,"active",False)
+    try:
+        yield from original_pilot(*args,**kwargs)
+    finally:
+        pilot_context.running=False
+pilot_mode.run=run_pilot
 
 # Le scorciatoie inglesi a esecuzione diretta saltano le conferme di Neurotron.
 brain._instant=lambda conv,said: None
@@ -138,27 +155,52 @@ def local(data:dict):
             raise HTTPException(503)
         return res.json()
 
+@app.post("/pilot/end")
+def end_pilot(data:dict):
+    global pilot_grant
+    with drive:
+        if pilot_grant and pilot_grant[0]==data.get("pilotId"):
+            pilot_grant=None
+    return {"pilotActive":False}
+
 @app.post("/pilot")
 @app.post("/assistente")
 def act(request:Request,data:dict):
+    global pilot_grant
     if not drive.acquire(False):
         raise HTTPException(409)
     try:
         declined.clear()
         pilot=request.url.path=="/pilot"
         messages=data["messages"]
-        title="Pilot" if pilot else "OpenUltron"
-        msg="Autorizzi questa richiesta sul PC? Può leggere lo schermo, usare strumenti e modificare dati. Per fermare Pilot premi Esc due volte.\n\n"+messages[-1]["content"][:1200]
-        if len(messages[-1]["content"])>1200 or ctypes.windll.user32.MessageBoxW(None,msg,title,0x10134)!=6:
-            return {"text":"Operazione annullata sul PC."}
         brain._check(request,json_body=True)
+        ident=data.get("pilotId") if pilot else None
+        if ident is not None and (not isinstance(ident,str) or not re.fullmatch("[0-9a-f]{32}",ident)):
+            raise HTTPException(400)
+        scope=(ident,data["session"][:64])
+        valid=ident and pilot_grant and pilot_grant[:2]==scope and time.monotonic()<pilot_grant[2]
+        # L'autorizzazione si rinnova solo dopo un comando concluso.
+        pilot_grant=None
+        command=messages[-1]["content"]
+        title="Pilot" if pilot else "OpenUltron"
+        question=("Autorizzi Pilot per questa sessione sul PC? Può leggere lo schermo, aprire siti e app, "
+                  "digitare e modificare dati. Sorveglia le azioni. Premi Esc due volte per interrompere. "
+                  "Scade dopo 10 minuti di inattività.\n\nPrimo comando: " if ident else
+                  "Autorizzi questa richiesta sul PC? Può leggere lo schermo, usare strumenti e modificare dati.\n\n")
+        if len(command)>1200 or (not valid and ctypes.windll.user32.MessageBoxW(None,question+command,title,0x10134)!=6):
+            return {"text":"Operazione annullata sul PC."}
+        pilot_context.active=bool(ident)
         pilot_mode.set_on(pilot)
         req=brain._ReplyRequest(conversation_id="neurotron-"+data["session"][:64],messages=messages)
         reply=brain.ultron_reply(req,request)
         if declined.is_set():
             return {"text":"Operazione negata o troppo lunga da verificare. Controlla le azioni già autorizzate."}
+        if ident and pilot_mode.STATE["status"] not in ("stopped","error") and isinstance(reply,dict):
+            pilot_grant=(*scope,time.monotonic()+PILOT_IDLE)
+            reply["pilotActive"]=True
         return reply
     finally:
+        pilot_context.active=False
         pilot_mode.set_on(False)
         drive.release()
 

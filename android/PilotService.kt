@@ -42,7 +42,7 @@ class PilotRoute(val url: String, val key: String, val body: JSONObject, val loc
 /**
  * Pilot on the phone: reads the screen as a numbered list, asks the AI for the next steps, does them.
  * Android starts this only after you switch Ultron on under Settings > Accessibility, and it does
- * nothing until the app hands it a request. Risky taps wait for your Yes on Ultron's own bar.
+ * nothing until the app hands it a request. Sensitive controls require manual intervention.
  * Stop: the STOP button, or Volume Down twice.
  *
  * Reading the windows and falling back from a click to a tap follow OpenPhoneUse
@@ -80,7 +80,9 @@ class PilotService : AccessibilityService() {
         return false // the volume still changes
     }
 
-    fun halt(why: String) {
+    private val session = PilotSession()
+    @Synchronized fun halt(why: String) {
+        session.clear()
         if (!running) return
         stopped = why
         pending?.answer?.offer(false)
@@ -89,14 +91,46 @@ class PilotService : AccessibilityService() {
 
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
 
-    /** Does the request, off the main thread. Returns what to tell the user. */
-    fun fly(request: String, routes: List<PilotRoute>): String {
+    private fun scope(id: String, route: PilotRoute) = id + ":" + route.url + ":" + route.key
+
+    fun authorized(id: String, route: PilotRoute) =
+        session.valid(scope(id, route), SystemClock.elapsedRealtime())
+
+    fun fly(request: String, routes: List<PilotRoute>, id: String): String {
+        val route = routes.single()
+        if (!id.matches(Regex("[0-9a-f]{32}"))) return "Sessione Pilot non valida."
         synchronized(this) {
             if (running) return "Pilot già attivo. Premi STOP."
             running = true
             stopped = ""
         }
-        val said = try { drive(request, routes.toMutableList()) } catch (e: Stopped) { e.message!! } catch (_: Exception) { "Errore durante il controllo. Pilot interrotto." }
+        val said = try {
+            check()
+            if (!authorized(id, route)) {
+                session.clear()
+                val mode = if (route.local != null) "Modalità locale." else "Testo dello schermo inviato al PC via USB."
+                if (!yes("Autorizzi Pilot per questa sessione? $mode Può leggere lo schermo, aprire app e siti, toccare e scrivere.\nTermina con STOP, a schermo spento o dopo 10 minuti di inattività.\nPrimo comando: $request"))
+                    throw Stopped("Sessione Pilot non autorizzata.")
+            }
+            // Anche nei comandi successivi attendi che la barra STOP sia disponibile.
+            val ready = java.util.concurrent.CountDownLatch(1)
+            show("Sessione Pilot attiva", listOf("STOP"))
+            main.post { ready.countDown() }
+            if (!ready.await(3, TimeUnit.SECONDS)) throw Stopped("Barra Pilot non disponibile.")
+            check()
+            val result = drive(request, routes.toMutableList())
+            synchronized(this) {
+                check()
+                session.allow(scope(id, route), SystemClock.elapsedRealtime())
+            }
+            result
+        } catch (e: Stopped) {
+            session.clear()
+            e.message!!
+        } catch (_: Exception) {
+            session.clear()
+            "Errore durante il controllo. Pilot interrotto."
+        }
         show(said, null)
         main.postDelayed({ if (!running) hide() }, 8000)
         running = false
@@ -270,8 +304,9 @@ class PilotService : AccessibilityService() {
                 val n = item!!.node
                 if (n.isPassword) return "campo password riservato all’utente"
                 val label = own(n).ifEmpty { inside(n) } // as it reads now, not as it did before
-                if (!yes("Toccare \"${label.ifEmpty { "pulsante senza nome" }}\" in ${appName(item.pkg)}?"))
-                    throw Stopped("Azione annullata.")
+                if (PilotRules.risky(label, codeName(n), true))
+                    throw Stopped("Comando sensibile o sconosciuto. Continua manualmente.")
+                check()
                 val already = if (n.isSelected) OPEN_ALREADY else ""
                 if (!n.refresh() || !n.isVisibleToUser || n.isPassword || !inFront(item.pkg) || own(n).ifEmpty { inside(n) } != label)
                     throw Stopped("Il pulsante è cambiato. Tocco annullato.")
@@ -283,7 +318,7 @@ class PilotService : AccessibilityService() {
                 if (!PilotRules.typable(s.text)) throw Stopped("Possibile numero di carta. Continua manualmente.")
                 if (!n.isEditable) return "#${s.id} non è un campo"
                 n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                if (!yes("Scrivere in ${appName(item.pkg)}?\n${s.text}")) throw Stopped("Scrittura annullata.")
+                check()
                 if (!n.refresh() || !n.isVisibleToUser || !n.isEditable || n.isPassword || !n.isFocused || !inFront(item.pkg))
                     throw Stopped("Il campo è cambiato. Scrittura annullata.")
                 if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.text) })) "ok" else "scrittura non riuscita"
@@ -298,13 +333,14 @@ class PilotService : AccessibilityService() {
                 val way = (if (s.text == "up") AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN).id
                 if (target != null && target.actionList.any { it.id == way } && target.performAction(way)) {
                     // A list moves a page at a time, a web page only a fifth of one.
-                    if (target.className?.contains("WebView") == true) repeat(2) { SystemClock.sleep(150); target.performAction(way) }
+                    if (target.className?.contains("WebView") == true) repeat(2) { SystemClock.sleep(150); check(); target.performAction(way) }
                     settle()
                     if (readOnce().text != screen.text) return "ok"
                 }
                 // Video feeds (TikTok, YouTube Shorts) have no up/down action, or ignore it: move a finger instead.
                 val r = Rect().also { target?.getBoundsInScreen(it) }
                 if (r.isEmpty) r.set(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+                check()
                 if (swipe(r, s.text == "up")) { settle(); if (readOnce().text != screen.text) return "ok" }
                 if (target == null) "nessuna area scorrevole" else "fine dello scorrimento"
             }
@@ -316,8 +352,9 @@ class PilotService : AccessibilityService() {
         val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "nessun campo selezionato"
         guard(f.packageName?.toString() ?: "")
         if (f.isPassword) throw Stopped("Inserisci la password manualmente.")
-        if (!yes("Premere Invio in ${appName(f.packageName.toString())}? Potrebbe inviare il messaggio."))
-            throw Stopped("Invio annullato.")
+        if (!PilotRules.enterIsSafe(f.hintText?.toString().orEmpty(), codeName(f)))
+            throw Stopped("Premi Invio manualmente.")
+        check()
         if (!f.refresh() || !f.isFocused || !f.isVisibleToUser || f.isPassword || !inFront(f.packageName.toString()))
             throw Stopped("Il campo è cambiato. Invio annullato.")
         return if (f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) "ok" else "invio non riuscito"
@@ -356,9 +393,9 @@ class PilotService : AccessibilityService() {
         check()
         var target: String? = null
         val site = Regex("""^(https?://)?([\w-]+(\.[\w-]+)+(/\S*)?)$""").find(name.trim())
-        val destination: String
         val intent = if (site != null) {
-            destination = "https://" + site.groupValues[2]
+            guard(site.groupValues[2].substringBefore('/'))
+            val destination = "https://" + site.groupValues[2]
             Intent(Intent.ACTION_VIEW, Uri.parse(destination))
         } else {
             val apps = apps()
@@ -366,12 +403,11 @@ class PilotService : AccessibilityService() {
             val pkg = PilotRules.exactPackage(label, apps)
                 ?: return "$NO_APP o nome ambiguo. Controlla il nome esatto."
             target = pkg
-            destination = "$label ($pkg)"
             if (PilotRules.blocked(pkg, label)) throw Stopped("App sensibile. Apri $label manualmente.")
             if (pkg == front) return "$label è già in primo piano, prosegui"
             packageManager.getLaunchIntentForPackage(pkg) ?: return "$label non si può aprire"
         }
-        if (name.length > 200 || !yes("Consentire l’apertura di $destination?")) throw Stopped("Apertura annullata.")
+        if (name.length > 200) throw Stopped("Apertura annullata.")
         check()
         try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { return "apertura non riuscita" }
         if (target == null) return "apertura del sito richiesta"
@@ -475,7 +511,7 @@ class PilotService : AccessibilityService() {
             p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             p.y = px(40)
             try { manager.addView(this, p) } catch (_: Exception) {
-                if (prompt != null) halt("Impossibile mostrare la conferma. Riattiva Pilot.")
+                if (buttons != null) halt("Impossibile mostrare la barra. Riattiva Pilot.")
                 return@post
             }
             bar = this

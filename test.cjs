@@ -47,7 +47,9 @@ let enabled=false,request,visibleData='[]',permit=false
 const Android={action(){},paired:()=>true,enabled:()=>enabled,lastSync:()=>0,background:on=>{enabled=on;return true},
  archive:data=>visibleData=data||visibleData,request:raw=>{request=JSON.parse(raw)}}
 let prompt
-require('node:vm').runInNewContext(code,{document:doc,window:{Android},Android,confirm:text=>{prompt=text;return permit},setInterval(){},setTimeout(){}})
+let expires
+const bridge={crypto:require('node:crypto').webcrypto,clearTimeout(){},document:doc,window:{Android},Android,confirm:text=>{prompt=text;return permit},setInterval(){},setTimeout(fn,ms){if(ms===600000)expires=fn}}
+require('node:vm').runInNewContext(code,bridge)
 assert.equal(get('mode').options[6].disabled,false)
 get('mode').value='offline'
 get('mode').onchange()
@@ -62,14 +64,39 @@ assert.equal(request,undefined)
 assert.match(get('status').textContent,/500 caratteri/)
 get('q').value='Apri la Calcolatrice'
 sendMessage()
-assert.match(prompt,/Apri la Calcolatrice/)
-assert.equal(get('q').value,'Apri la Calcolatrice')
-assert.equal(request,undefined)
+assert.equal(prompt,undefined)
 permit=true
+const firstId=JSON.parse(request.body).pilotId
+assert.match(firstId,/^[a-f0-9]{32}$/)
+bridge.receive('{"text":"Aperta","pilotActive":true}')
+assert.equal(get('endPilot').hidden,false)
+get('q').value='Apri Calcolatrice'
 sendMessage()
+assert.equal(JSON.parse(request.body).pilotId,firstId)
+bridge.receive('{"text":"Aperta","pilotActive":true}')
+get('endPilot').onclick()
+assert.equal(get('endPilot').hidden,true)
+get('q').value='Apri la Calcolatrice'
+sendMessage()
+assert.notEqual(JSON.parse(request.body).pilotId,firstId)
+bridge.receive('{"text":"Annullato"}')
+assert.equal(get('endPilot').hidden,true)
 assert.equal(request.url,'offline')
 assert.equal(request.key,'')
 assert.equal(JSON.parse(request.body).messages.at(-1).content,'Apri la Calcolatrice')
+get('mode').value='pilot'
+get('mode').onchange()
+get('q').value='Apri Calcolatrice'
+sendMessage()
+const pcId=JSON.parse(request.body).pilotId
+assert.notEqual(firstId,pcId)
+bridge.receive('{"text":"OK","pilotActive":true}')
+expires()
+assert.match(request.url,/pilot\/end$/)
+assert.equal(JSON.parse(request.body).pilotId,pcId)
+assert.equal(get('endPilot').hidden,true)
+get('mode').value='offline'
+get('mode').onchange()
 get('background').checked=true
 get('background').onchange()
 assert.equal(enabled,true)
@@ -82,7 +109,7 @@ get('background').onchange()
 assert.equal(enabled,false)
 console.log("Ponte Android simulato verificato")
 
-// Gli eventi del sintetizzatore governano il volto, anche se mancano gli intervalli delle parole.
+// Gli eventi del sintetizzatore aggiornano i comandi del nucleo, anche se mancano gli intervalli delle parole.
 let active=false,refreshes=0
 const hint={}
 doc.body={classList:{toggle(name,on){assert.equal(name,'speaking');active=on},remove(){}}}
@@ -93,6 +120,8 @@ const voiceEvent=new Function('document','el','dispatchEvent','Event','performan
 )(doc,get,()=>refreshes++,class {},{now:()=>123})
 voiceEvent('speech','start')
 assert.equal(active,true)
+assert.doesNotMatch(code,/portrait|volto/)
+assert.match(get('core')['aria-label'],/nucleo/)
 assert.match(get('core')['aria-label'],/fermare/)
 voiceEvent('speech','word')
 assert.equal(refreshes,1)
