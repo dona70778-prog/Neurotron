@@ -1,17 +1,29 @@
-# Neurotron — 0.4.17
+# Neurotron — 0.4.18
+
+## «Neuro» a schermo spento su Android
+
+1. Apri **Impostazioni → Neuro a schermo spento**. Scegli 15 minuti, 1 ora o 2 ore e tocca **Avvia ascolto in background**. Conferma e autorizza microfono e notifiche. Serve Android 12 o successivo con riconoscimento e voce italiani offline.
+2. Quando compare **Di’ «Neuro»**, puoi passare a un’altra app o spegnere lo schermo. Di’ **«Neuro»**, aspetta «Sì, dimmi» e il bip, poi chiedi **«Che ore sono?»**. Puoi anche dire «Neuro, che giorno è oggi?» o «Neuro, calcola 12 più 30». Controlla il volume multimediale.
+3. Per interrompere, scegli **Ferma ascolto** nella notifica oppure di’ **«Neuro, smetti di ascoltare»**. Il conto alla rovescia è nella notifica. Alla scadenza, alla rimozione dell’app dalle recenti o dopo un riavvio devi avviare un’altra sessione con l’app aperta.
+
+La sessione è facoltativa e sospende il richiamo ordinario. Risponde ad alta voce a chiunque sia vicino, anche con telefono bloccato. Usa solo ora, data, calcoli semplici e «mi senti?». Non sblocca il telefono e non accede a chat, Groq, Pilot o Second Brain. Non archivia audio né trascrizioni. Per ridurre i falsi richiami considera il primo risultato definitivo con «Neuro» o «Neurotron». Le pronunce aggiuntive e «neutro» restano disponibili con il richiamo ordinario.
+
+Tra i tentativi di riconoscimento ci sono brevi pause. L’ascolto consuma batteria e può essere interrotto dal sistema, da un altro uso del microfono o da ripetuti errori del riconoscitore. Dettatura, test microfono, download dell’italiano e lettura dall’app chiudono la sessione. In caso di difficoltà riapri le impostazioni e verifica lo stato del servizio e le autorizzazioni. Su Windows resta la dettatura manuale.
+
+Riferimenti tecnici consultati il 25 dicembre 2026 su Android Developers — [servizio microfono](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone), [avvio del servizio](https://developer.android.com/develop/background-work/services/fgs/launch), [limiti del riconoscimento vocale](https://developer.android.com/reference/android/speech/SpeechRecognizer) e [gestione dell’attività del processore](https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/set).
 
 ## Novità della 0.4.17
 
 - Richiamo Android più tollerante con il nome inventato «Neurotron»: il riconoscimento offline italiano può trascriverlo come «neuro» o «neutro», ora accettati come varianti predefinite insieme a «Neurotron» e «Neuro Tron». Restano esclusi i falsi positivi come «neutron», «neurotronico», «neuroni» e «neurotrasmettitore».
 - Le pronunce aggiuntive non valide rimaste salvate da versioni precedenti vengono rimosse all'avvio; le pronunce aggiuntive esplicitamente confermate e valide restano invariate. Nessun nuovo permesso e nessuna migrazione dei dati.
 
-## Richiamo su Android
+## Richiamo ordinario con l’app aperta
 
-Con l’app aperta tocca **Attiva «Neurotron»** e accetta l’ascolto. Quando compare **In ascolto**, di’ «Neurotron». La voce risponde «Sì, dimmi». Aspetta il pulsante verde **Parla ora** e chiedi «Che ore sono?». Puoi anche dire «Neurotron, che ore sono?» in una frase. In assenza della voce italiana, segui il segnale e le indicazioni a schermo. Se non senti la risposta, verifica il volume multimediale e usa **Impostazioni → Prova voce**.
+Con l’app aperta tocca **Attiva «Neuro»** e accetta l’ascolto. Quando compare **In ascolto**, di’ «Neuro». La voce risponde «Sì, dimmi». Aspetta il pulsante verde **Parla ora** e chiedi «Che ore sono?». Puoi anche dire «Neuro, che ore sono?» in una frase. In assenza della voce italiana, segui il segnale e le indicazioni a schermo. Se non senti la risposta, verifica il volume multimediale e usa **Impostazioni → Prova voce**.
 
 Il richiamo locale funziona anche senza chiave per ora, data e calcoli. Per le domande a Groq occorrono la modalità Groq configurata e un consenso separato. L’app conserva la preferenza Groq della 0.4.12. **Ferma** disattiva entrambe le preferenze. L’ascolto è limitato a 5 minuti o 45 tentativi e si interrompe in background o a schermo spento. Tra due tentativi ci sono brevi pause. È necessario il riconoscimento offline di Android 12 o successivo con italiano installato.
 
-Se il richiamo non reagisce, usa **Impostazioni → Test microfono locale** e pronuncia solo «Neurotron». Se la prova riesce, l’app dice «Ti ho sentito» e ferma il microfono. Il test non risponde alle domande. Per fare una domanda scegli **Riattiva «Neurotron»** oppure **Attiva «Neurotron»**. Se il telefono trascrive il nome in modo diverso, controlla il nome proposto. Tocca **Usa «…» per il richiamo locale** e conferma solo se contiene il nome che volevi. Puoi anche inserire «Ehi assistente» in **Pronuncia aggiuntiva**. La pronuncia aggiuntiva e il recupero da risultati provvisori consentono solo risposte locali. Non si salvano file audio.
+Se il richiamo non reagisce, usa **Impostazioni → Test microfono locale** e pronuncia il nome indicato. Se la prova riesce, l’app dice «Ti ho sentito» e ferma il microfono. Il test non risponde alle domande. Per fare una domanda scegli **Riattiva «Neuro»** oppure **Attiva «Neuro»**. Se il telefono trascrive il nome in modo diverso, controlla il nome proposto. Tocca **Usa «…» per il richiamo locale** e conferma solo se contiene il nome che volevi. Puoi anche inserire «Ehi assistente» in **Pronuncia aggiuntiva**. La pronuncia aggiuntiva e il recupero da risultati provvisori consentono solo risposte locali. Non si salvano file audio.
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 

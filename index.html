@@ -158,13 +158,22 @@ body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[o
 <button id="import">Importa GGUF ChatML</button>
 <div id="pc"><label>Codice temporaneo del motore PC<input type="password" id="token" autocomplete="off"></label>
 <p>Avvia il motore Windows per ottenere il codice. Pilot può leggere lo schermo e agire sul PC. Premi Esc due volte sul PC per fermarlo.</p></div>
-<div id="wakePanel" hidden><label>Ascolto locale (solo app aperta)</label>
-<button id="wakeToggle" type="button">Attiva «Neurotron»</button><button id="wakeOff" type="button">Disattiva avvio automatico</button><button id="wakeDownload" type="button">Scarica italiano offline</button>
+<div id="wakePanel" hidden>
+<div style="border:1px solid #51f58966;border-radius:16px;padding:12px;margin:12px 0;background:#26153c">
+<strong style="color:var(--green)">Neuro a schermo spento</strong>
+<p>Di’ «Neuro» anche mentre usi altre app. Dopo «Sì, dimmi» aspetta il bip e chiedi l’ora, la data o un calcolo. Solo sul telefono.</p>
+<label>Durata della sessione<select id="sessionMinutes"><option value="15">15 minuti</option><option value="60" selected>1 ora</option><option value="120">2 ore</option></select></label>
+<button id="sessionToggle" type="button">Avvia ascolto in background</button>
+<p id="sessionStatus" role="status">Richiede microfono, notifiche e italiano offline. Può consumare più batteria.</p>
+<p>Per terminare usa la notifica o di’ «Neuro, smetti di ascoltare». Anche dettatura, test e lettura dall’app interrompono la sessione.</p>
+</div>
+<label>Richiamo con app aperta</label>
+<button id="wakeToggle" type="button">Attiva «Neuro»</button><button id="wakeOff" type="button">Disattiva avvio automatico</button><button id="wakeDownload" type="button">Scarica italiano offline</button>
 <button id="wakeDiagStart" type="button">Test microfono locale (1 minuto)</button><button id="wakeDiagStop" type="button">Termina test</button><pre id="wakeDiagResult" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">Il test non invia nulla a Groq. Pronuncia soltanto la frase indicata.</pre>
 <button id="useCandidate" type="button" hidden>Usa questa pronuncia</button>
 <p id="wakeStatus" role="status">Microfono inattivo.</p>
 <p id="voiceHelp" role="status" hidden></p>
-<p>Di’ «Neurotron», aspetta «Parla ora» e fai la domanda. Puoi anche dire «Neurotron, che ore sono?». L’ascolto termina dopo 5 minuti o 45 tentativi, quando esci dall’app o spegni lo schermo.</p>
+<p>Di’ «Neuro», aspetta «Parla ora» e fai la domanda. Puoi anche dire «Neuro, che ore sono?». Il richiamo con app aperta termina dopo 5 minuti o 45 tentativi, quando esci dall’app o spegni lo schermo.</p>
 <label>Pronuncia aggiuntiva per i comandi locali<input id="wakeAlias" placeholder="Esempio: Ehi assistente" maxlength="32" autocomplete="off"></label>
 <p>Se il test scrive il nome in modo diverso, inserisci qui solo il nome trascritto. Lascia vuoto e salva per rimuoverlo. Questa alternativa risponde a ora, data e calcoli senza inviare nulla.</p>
 <button type="button" id="saveAlias">Salva pronuncia</button><p id="aliasStatus" role="status"></p></div>
@@ -233,7 +242,7 @@ body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[o
  <button class="icon" id="dict" title="Detta" aria-label="Detta" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><input id="q" aria-label="Messaggio" placeholder="Scrivi un comando…" enterkeyhint="send" required maxlength="12000" autocomplete="off">
  <button class="icon" id="speak" title="Leggi la risposta" aria-label="Leggi la risposta" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button><button class="icon" id="stop" title="Ferma voce" aria-label="Ferma voce" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5Z"/></svg></button><button class="icon" id="send" title="Invia" aria-label="Invia" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/></svg></button>
  </form>
- <button id="wakeQuick" hidden type="button" style="border-radius:24px;padding:5px 13px;margin-top:5px;font-size:12px">Attiva «Neurotron»</button>
+ <button id="wakeQuick" hidden type="button" style="border-radius:24px;padding:5px 13px;margin-top:5px;font-size:12px">Attiva «Neuro»</button>
  <div id="wakeFeedback" role="status" hidden></div>
  <div id="voiceWarning" role="status" hidden></div>
  <small id="status" role="status">Comandi locali disponibili</small>
@@ -243,7 +252,7 @@ const el=id=>document.getElementById(id), chat=el('messages'), q=el('q'), send=e
 let lastAnswer='',syncing=false,tombs=[],session=String(Date.now())
 const mode=el('mode'),hub='http://127.0.0.1:18761/'
 const info=t=>el('status').textContent=t
-let speaking=false,wakeArmed=false,wakeEnabled=false,wakeVoiceReply=false,wakeCloud=false,wakeHint=''
+let speaking=false,wakeArmed=false,wakeEnabled=false,wakeVoiceReply=false,wakeCloud=false,wakeHint='',wakeSession=false
 function wakeScope(){return mode.value==='groq'&&groqReady?'groq':'local'}
 function initWake(){
  if(!window.Android)return
@@ -256,6 +265,29 @@ function wakeFeedback(message){
  el('wakeFeedback').hidden=!message
 }
 function nativeEvent(k,v){
+ if(k==='wakeSession'){
+  const s=JSON.parse(v),wasActive=wakeSession
+  wakeSession=s.active===true
+  el('sessionStatus').textContent=s.label
+  el('sessionMinutes').disabled=wakeSession
+  el('sessionToggle').textContent=wakeSession?'Ferma ascolto in background':'Avvia ascolto in background'
+  el('sessionToggle').setAttribute('aria-pressed',String(wakeSession))
+  el('wakeToggle').disabled=wakeSession
+  if(wakeSession||wasActive){
+   wakeArmed=wakeCloud=wakeVoiceReply=false
+   wakeHint=wakeSession?s.label:'Tocca il nucleo per parlare'
+   el('wakeQuick').textContent=wakeSession?(s.ready?'● In ascolto':'Neuro')+' · Background · Ferma':wakeEnabled?'Riattiva «Neuro»':'Attiva «Neuro»'
+   el('wakeQuick').setAttribute('aria-pressed',String(wakeSession&&s.ready===true))
+   el('wakeQuick').setAttribute('data-turn','name')
+   el('wakeOff').hidden=wakeSession||!wakeEnabled
+   el('wakeStatus').textContent=wakeSession?'Richiamo normale in pausa.':s.label
+   el('wakeToggle').textContent=wakeSession?'In pausa':el('wakeQuick').textContent
+   wakeFeedback(wakeSession?s.label:'')
+   if(!speaking){document.querySelector('.hint').textContent=wakeHint;el('core').setAttribute('aria-label',wakeHint)}
+  }
+  return
+ }
+ if(wakeSession&&['wake','wakeCommand','wakeLocal','wakeMiss','dict'].includes(k))return
  if(k==='voiceWarning'){
   for(const id of ['voiceWarning','voiceHelp']){el(id).textContent=v;el(id).hidden=!v}
   return
@@ -285,7 +317,7 @@ function nativeEvent(k,v){
   wakeHint=wakeArmed?r.label:'Tocca il nucleo per parlare'
   const question=r.phase==='question',prompt=r.phase==='prompt'
   const step=prompt?'Ti ho sentito':r.ready?(question?'● Parla ora':r.phase==='dict'?'● Dettatura':'● In ascolto'):'Neurotron'
-  el('wakeQuick').textContent=wakeArmed?step+' · '+(wakeCloud&&!r.restricted?'Groq':'Locale')+' · Ferma':wakeEnabled?'Riattiva «Neurotron»':'Attiva «Neurotron»'
+  el('wakeQuick').textContent=wakeArmed?step+' · '+(wakeCloud&&!r.restricted?'Groq':'Locale')+' · Ferma':wakeEnabled?'Riattiva «Neuro»':'Attiva «Neuro»'
   el('wakeQuick').setAttribute('data-turn',r.phase||'name')
   if(!wakeArmed||r.phase==='dict')wakeFeedback('')
   else if(prompt||question)wakeFeedback(r.label)
@@ -435,12 +467,22 @@ updateGroq()
 updateFree()
 mode.onchange()
 el('wakePanel').hidden=!window.Android
+el('sessionToggle').onclick=()=>{
+ if(!window.Android)return
+ if(wakeSession){action('wakeSessionStop');return}
+ if(send.disabled||speaking){info('Attendi la fine della risposta.');return}
+ const minutes=el('sessionMinutes').value
+ if(!['15','60','120'].includes(minutes))return
+ if(!confirm('Usare il microfono per '+minutes+' minuti anche in background e a schermo spento? Neuro risponde ad alta voce a chiunque sia vicino. Solo ora, data e calcoli locali. Nessun invio a Groq, Pilot o Second Brain. Il consumo di batteria aumenta. Puoi fermare l’ascolto dalla notifica.'))return
+ action('wakeSessionStart',minutes)
+}
 function toggleWake(){
+ if(wakeSession){action('wakeSessionStop');return}
  if(!window.Android||send.disabled)return
  if(wakeArmed){action('wakeDisable');return}
  const scope=wakeScope()
- const policy=scope==='groq'?'Le domande dopo «Neurotron» che richiedono l’IA verranno inviate a Groq e lette ad alta voce.':'Solo ora, data e calcoli. Nessun invio a servizi esterni o a Pilot.'
- if(!wakeEnabled&&!confirm('Attivare il richiamo «Neurotron» all’apertura dell’app? '+policy+' Il microfono si ferma dopo 5 minuti o 45 tentativi, in background o a schermo spento.'))return
+ const policy=scope==='groq'?'Le domande dopo «Neuro» che richiedono l’IA verranno inviate a Groq e lette ad alta voce.':'Solo ora, data e calcoli. Nessun invio a servizi esterni o a Pilot.'
+ if(!wakeEnabled&&!confirm('Attivare il richiamo «Neuro» all’apertura dell’app? '+policy+' Il microfono si ferma dopo 5 minuti o 45 tentativi, in background o a schermo spento.'))return
  settings.open=false;action('wakeEnable',scope)
 }
 let candidate=''
@@ -933,7 +975,7 @@ function dashboard(){
   el('date').textContent=d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
   el('uptime').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60)
   el('engine').textContent=mode.selectedOptions[0].textContent
-  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',free:'OpenRouter gratuito',groq:'Groq GPT-OSS 20B',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.17'
+  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',free:'OpenRouter gratuito',groq:'Groq GPT-OSS 20B',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.18'
   el('memory').classList.toggle('active',el('share').checked)
   el('state').textContent=speaking?'In lettura':send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
   el('used').textContent=notes?notes.length+' / 500':'—'

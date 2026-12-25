@@ -6,6 +6,13 @@ final class WakePhrase {
  private static final String SEP="[\\s\\p{Z},.:;!?…–—-]";
  // Il riconoscimento italiano offline dell'inventato «Neurotron» restituisce spesso «neuro» o «neutro».
  private static final Pattern WORD=Pattern.compile("^(?:(?:ehi|hey|ei|ciao)"+SEP+"+)?(?:n[eè]uro[\\s\\p{Z}-]*tr[oòó]n|n[eè]uro|n[eè]utro)(?=$|"+SEP+")"+SEP+"*(.*)$",FLAGS);
+ // In background evita «neutro», parola di uso comune, e gli alias personali.
+ private static final Pattern SESSION=Pattern.compile("^(?:(?:ehi|hey|ei|ciao)"+SEP+"+)?n[eè]uro(?:[\\s\\p{Z}-]*tr[oòó]n)?(?=$|"+SEP+")"+SEP+"*(.*)$",FLAGS);
+ static String sessionCommand(String input){
+  if(input==null)return null;
+  Matcher m=SESSION.matcher(input.trim());
+  return m.matches()?m.group(1).trim():null;
+ }
  static String command(String input){
   if(input==null)return null;
   Matcher m=WORD.matcher(input.trim());

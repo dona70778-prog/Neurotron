@@ -6,6 +6,15 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 APP = "it.dona70778.neurotron"
 STUBS = {
+    "android.content.Context": "class Context { public int checkSelfPermission(String perm){return 0;} }",
+    "android.content.SharedPreferences": """interface SharedPreferences {
+        String getString(String key,String def); boolean getBoolean(String key,boolean def);
+        Editor edit();
+        interface Editor {
+            Editor putString(String key,String val); Editor putBoolean(String key,boolean val);
+            Editor remove(String key); boolean commit();
+        }
+    }""",
     "android.Manifest": 'class Manifest { public static class permission { public static String RECORD_AUDIO="mic"; } }',
     "android.content.pm.PackageManager": "class PackageManager { public static int PERMISSION_GRANTED=0; }",
     "android.util.Log": "class Log { public static void i(String k,String v){} }",
@@ -79,7 +88,7 @@ STUBS = {
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         tmp = Path(directory)
-        files = [ROOT / "android" / name for name in ("WakePhrase.java", "LocalSpeech.java")]
+        files = [ROOT / "android" / name for name in ("WakePhrase.java", "LocalSpeech.java", "WakeAnswer.java", "UpdateRelease.java")]
         files.append(ROOT / "tests" / "WakeFlow.java")
         for qualified, body in STUBS.items():
             package, name = qualified.rsplit(".", 1)
@@ -87,5 +96,5 @@ if __name__ == "__main__":
             path.write_text(f"package {package}; import java.util.*; public {body}", encoding="utf-8")
             files.append(path)
         run(["javac", "-encoding", "UTF-8", "--release", "8", "-d", tmp, *files], check=True)
-        for test in ("WakePhrase", "WakeFlow"):
+        for test in ("WakePhrase", "WakeFlow", "UpdateRelease"):
             run(["java", "-ea", "-cp", tmp, f"{APP}.{test}"], check=True)

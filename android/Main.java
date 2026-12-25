@@ -15,17 +15,69 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.speech.tts.UtteranceProgressListener;
 
-public class Main extends android.app.Activity {
+public class Main extends android.app.Activity implements LocalSpeech.Host {
  final Memory memory=new Memory(this);
  WebView w;
  protected void onStart(){super.onStart();synchronized(Memory.class){Memory.visible++;}}
- protected void onStop(){synchronized(Memory.class){Memory.visible--;}super.onStop();}
+ protected void onStop(){requestedMinutes=0;synchronized(Memory.class){Memory.visible--;}super.onStop();}
  TextToSpeech voice;
  final LocalSpeech localSpeech=new LocalSpeech(this);
  boolean ttsBusy;
- protected void onResume(){super.onResume();localSpeech.foreground(true);}
- protected void onPause(){localSpeech.foreground(false);super.onPause();}
- public void onRequestPermissionsResult(int code,String[] perms,int[] results){super.onRequestPermissionsResult(code,perms,results);if(code==42)localSpeech.permission(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);}
+ private int requestedMinutes;
+ private boolean resumed,sessionOwner,permissionReturned;
+ @Override public android.content.Context context(){return this;}
+ @Override public boolean speaking(){return ttsBusy;}
+ @Override public void requestMic(){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},42);}
+ protected void onResume(){
+  super.onResume();resumed=true;
+  WakeService.attach(this);
+  localSpeech.foreground(!WakeService.active());
+  if(permissionReturned)completeRequest();
+ }
+ protected void onPause(){
+  resumed=false;WakeService.detach(this);
+  localSpeech.foreground(false);super.onPause();
+ }
+ public void onRequestPermissionsResult(int code,String[] perms,int[] results){
+  super.onRequestPermissionsResult(code,perms,results);
+  if(code==42)localSpeech.permission(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);
+  if(code==43){permissionReturned=true;if(resumed)completeRequest();}
+ }
+ private void requestSession(String duration){
+  if(!resumed||WakeService.active()||requestedMinutes!=0||!duration.matches("15|60|120"))return;
+  if(!localSpeech.available()){WakeService.cancel("Serve Android 12 o successivo con italiano offline.");return;}
+  java.util.List<String> missing=new java.util.ArrayList<>();
+  if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+   missing.add(android.Manifest.permission.RECORD_AUDIO);
+  if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+   missing.add(android.Manifest.permission.POST_NOTIFICATIONS);
+  requestedMinutes=Integer.parseInt(duration);
+  if(!missing.isEmpty())requestPermissions(missing.toArray(new String[0]),43);
+  else completeRequest();
+ }
+ private void completeRequest(){
+  permissionReturned=false;
+  int minutes=requestedMinutes;requestedMinutes=0;
+  if(!resumed||minutes==0||WakeService.active())return;
+  if(!WakeService.allowed(this)){
+   WakeService.cancel("Consenti microfono e notifiche nelle impostazioni Android di Neurotron, poi riprova.");return;
+  }
+  WakeService.start(this,minutes);
+ }
+ void sessionState(boolean active,boolean ready,String label){
+  if(active!=sessionOwner){
+   sessionOwner=active;
+   if(active){
+    localSpeech.suspend();localSpeech.foreground(false);
+    if(ttsBusy)stopVoice();
+   }else{
+    localSpeech.foreground(resumed);
+    localSpeech.stop(label);
+   }
+  }
+  try{event("wakeSession",new JSONObject().put("active",active).put("ready",ready).put("label",label).toString());}
+  catch(org.json.JSONException ignored){}
+ }
  boolean ready,ttsInitialized;
  int reading;
  final java.util.List<Voice> italian=new java.util.ArrayList<>();
@@ -71,7 +123,7 @@ public class Main extends android.app.Activity {
   sendVoicePrefs();
   if(!selected.isEmpty()&&!hasVoice(selected))event("info","Voce salvata non disponibile: uso la voce predefinita.");
  }
- android.content.SharedPreferences voicePrefs(){return getSharedPreferences("voce",MODE_PRIVATE);}
+ public android.content.SharedPreferences voicePrefs(){return getSharedPreferences("voce",MODE_PRIVATE);}
  int savedRate(){return Math.max(-2,Math.min(2,voicePrefs().getInt("rate",0)));}
  boolean hasVoice(String name){
   for(Voice v:italian)if(v.getName().equals(name))return true;
@@ -89,7 +141,7 @@ public class Main extends android.app.Activity {
   catch(org.json.JSONException e){event("info","Impossibile leggere le preferenze vocali.");}
  }
  void voiceSaved(boolean ok){sendVoicePrefs();if(!ok)event("info","Impossibile salvare le preferenze vocali.");}
- void wakeTone(){
+ public void wakeTone(){
   try{
    android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,45);
    tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100);
@@ -99,7 +151,7 @@ public class Main extends android.app.Activity {
  void voiceProblem(){
   event("voiceWarning",ready?"Lettura interrotta. Prova un’altra voce italiana.":"Installa o seleziona una voce italiana offline.");
  }
- boolean wakePrompt(boolean test){
+ public boolean wakePrompt(boolean test){
   if(!ready||ttsBusy){voiceProblem();return false;}
   int id=++reading;
   ttsBusy=true;
@@ -111,20 +163,25 @@ public class Main extends android.app.Activity {
   stopVoice();voiceProblem();
   return false;
  }
- void stopVoice(){
+ public void stopVoice(){
   reading++;ttsBusy=false;
   event("speech","end");
   voice.stop();
  }
  static native byte[] generate(String path,byte[] prompt);
- void event(String type,String text){
-  if(w!=null)w.post(()->{if(!isDestroyed())w.evaluateJavascript("nativeEvent("+JSONObject.quote(type)+","+JSONObject.quote(text)+")",null);});
+ public void event(String type,String text){
+  if(w!=null)w.post(()->{
+   if(isDestroyed())return;
+   if(WakeService.active()&&("wake".equals(type)||"dict".equals(type)||"wakeMiss".equals(type)||"wakeCommand".equals(type)||"wakeLocal".equals(type)))return;
+   w.evaluateJavascript("if(typeof nativeEvent==='function')nativeEvent("+JSONObject.quote(type)+","+JSONObject.quote(text)+")",null);
+  });
  }
  File model(){return new File(getFilesDir(),"locale.gguf");}
  private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
   public void onReceive(android.content.Context c,Intent intent){
    if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
-    stopPilot();localSpeech.stop("Ascolto locale interrotto: schermo spento.");
+    stopPilot();
+    if(!WakeService.active())localSpeech.stop("Ascolto locale interrotto: schermo spento.");
     if(w!=null)w.evaluateJavascript("if(typeof endPilot==='function')endPilot()",null);
    }
   }
@@ -263,6 +320,15 @@ public class Main extends android.app.Activity {
    runOnUiThread(()->{
     try{
      if(op.equals("checkUpdate")){checkUpdate();return;}
+     if(op.equals("wakeSessionStart")){requestSession(text);return;}
+     if(op.equals("wakeSessionStop")){requestedMinutes=0;WakeService.cancel("Ascolto a schermo spento fermato.");return;}
+     if(op.equals("wakeInit"))WakeService.publish();
+     if(WakeService.active()){
+      if(op.equals("wakeDisable"))WakeService.cancel("Ascolto fermato.");
+      else if(op.equals("dict")||op.equals("wakeDiagStart")||op.equals("wakeDownload")||op.equals("speak")){
+       WakeService.cancel("Sessione terminata per usare la voce nell’app.");
+      }else if(op.startsWith("wake")&&!op.equals("wakeAlias"))return;
+     }
      if(op.equals("voices"))sendVoicePrefs();
      if(op.equals("choose")){
       if(ttsInitialized&&selectItalian(text)){
