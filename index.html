@@ -76,7 +76,8 @@ details button{margin:5px 0}
 #done,#add button{background:var(--green);color:#122407}
 #done{width:100%}
 #mobileChat{display:none}
-body:not(.hasAnswer) #speak,body:not(.hasAnswer) #stop{display:none}
+body:not(.hasAnswer) #speak,body:not(.speaking) #stop,.speaking #speak{display:none}
+.speaking #core{max-height:62vh;width:100%}
 body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[open]) footer{pointer-events:none}
 #shareLabel:has(input:checked){color:var(--green)}
 #memory.active{background:#80ff5422;color:var(--green)}
@@ -112,6 +113,11 @@ body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[o
 }
 @media(max-height:300px){header,#status{display:none}.stage{padding:0}}
 @media(max-width:370px){.logo{width:32px;height:32px}.mark{gap:4px}.tools .icon{width:32px}strong{letter-spacing:.1em;font-size:14px}body{padding-left:8px;padding-right:8px}}
+@media(max-width:850px){
+ .speaking:not(.transcript) .center{display:flex;max-height:none;flex:1}
+ .speaking:not(.transcript) #chat{flex:0 1 24%;max-height:24%}
+ .speaking #suggestions{display:none}
+}
 </style>
 <canvas id="scene" aria-hidden="true"></canvas>
 <header>
@@ -149,7 +155,7 @@ body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[o
 <p>Avvia il motore Windows per ottenere il codice. Pilot può leggere lo schermo e agire sul PC. Premi Esc due volte sul PC per fermarlo.</p></div>
 <label>Voce italiana<select id="voices"><option value="">Voce predefinita</option></select></label>
 <button id="preview">Prova voce</button>
-<label>Velocità di lettura<select id="rate"><option value="-2">Lenta</option><option value="0" selected>Normale</option><option value="2">Rapida</option></select></label>
+<label>Velocità di lettura<select id="rate"><option value="-2">Lenta</option><option value="-1">Rilassata</option><option value="0" selected>Normale</option><option value="1">Sostenuta</option><option value="2">Rapida</option></select></label>
 <label><input id="read" type="checkbox" style="width:auto"> Leggi ad alta voce le risposte di questa sessione</label>
 <div id="remote"><label>Indirizzo del server, senza /v1<input id="server" placeholder="https://esempio.it" autocomplete="off"></label>
 <label>Modello<input id="model" value="qwen3.5:2b"></label>
@@ -188,7 +194,20 @@ const el=id=>document.getElementById(id), chat=el('messages'), q=el('q'), send=e
 let lastAnswer='',syncing=false,tombs=[],session=String(Date.now())
 const mode=el('mode'),hub='http://127.0.0.1:18761/'
 const info=t=>el('status').textContent=t
+let speaking=false,wordTime=0
 function nativeEvent(k,v){
+ if(k==='speech'){
+  if(v==='word'){wordTime=performance.now();return}
+  speaking=v==='start';wordTime=0
+  document.body.classList.toggle('speaking',speaking)
+  if(speaking)document.body.classList.remove('transcript')
+  const hint=speaking?'Tocca il volto per fermare la voce':'Tocca il nucleo per parlare'
+  document.querySelector('.hint').textContent=hint
+  el('core').setAttribute('aria-label',hint)
+  el('core').title=speaking?'Ferma voce':'Avvia dettatura'
+  dispatchEvent(new Event('lettura'))
+  return
+ }
  if(k==='voices'){
   const s=el('voices'),list=JSON.parse(v),prev=s.value
   s.replaceChildren(new Option(list.length?'Voce predefinita':'Installa una voce italiana',''),...list.map(name=>new Option(name,name)))
@@ -215,10 +234,14 @@ el('import').onclick=()=>action('import')
 el('dict').onclick=()=>{if(!send.disabled){action('stop');info('Dettatura italiana…');action('dict')}}
 function say(text){
  const plain=text.replace(/```[\s\S]*?(?:```|$)/g,' codice omesso ').replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' collegamento ').replace(/[*`#_]+/g,' ').replace(/\s+/g,' ').trim()
- if(plain)action('speak',plain)
+ if(plain)action('speak',plain
+  .replace(/(^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)\b(?!:)/g,(_,p,h,m)=>p+Number(h)+(m==='00'?' in punto':' e '+Number(m)))
+  .replace(/(\d)\s*%/g,'$1 per cento').replace(/€\s*(\d+(?:[.,]\d+)*)/g,'$1 euro').replace(/(\d)\s*€/g,'$1 euro')
+  .replace(/(\d)\s*km\/h\b/gi,'$1 chilometri orari').replace(/(\d)\s*°C\b/gi,'$1 gradi Celsius')
+  .replace(/\bPC\b/g,'pi ci').replace(/\bIA\b/g,'intelligenza artificiale').replace(/\bUSB\b/g,'u esse bi'))
 }
 el('voices').onchange=()=>action('choose',el('voices').value)
-el('preview').onclick=()=>action('speak','Ciao, sono Neurotron. Ecco un esempio della voce e della velocità scelte.')
+el('preview').onclick=()=>{settings.open=false;say('Ciao, sono Neurotron. Proviamo un promemoria per le 10:15. Puoi scegliere la voce italiana e regolare la velocità di lettura.')}
 el('speak').onclick=()=>lastAnswer?say(lastAnswer):info('Nessuna risposta da leggere.')
 el('rate').onchange=()=>action('rate',el('rate').value)
 el('stop').onclick=()=>action('stop')
@@ -499,7 +522,99 @@ function nucleus(c,logo=false){
  mist(-7,1,100,['#deffbc','#83ff2088','#50ff0000'])
  g.restore()
 }
+// Superficie 3D a punti. I dettagli del viso si calcolano una sola volta.
+function portrait(){
+ const points=[],sq=x=>x*x,g=(x,y)=>Math.exp(-x*x-y*y)
+ for(let row=1;row<105;row++){
+  const lat=Math.PI*(row/105-.5),y=Math.sin(lat),r=Math.cos(lat),width=r*(.78-.21*Math.max(0,y-.16))
+  const n=Math.round(144*r)
+  for(let i=0;i<=n;i++){
+   const a=(i/n-.5)*3.76,x=width*Math.sin(a),z=Math.cos(a),u=Math.abs(x)
+   const eye=(u-.293)/.185,ey=y-.015+.025*eye
+   const brow=g(eye*.8,(ey+.119+.036*(1-eye*eye))/.065)
+   const socket=g(eye,ey/.124),cheek=g((u-.41)/.22,(y-.215)/.16)
+   const bridge=g(x/.094,(y-.113)/.235),tip=g(x/.126,(y-.296)/.083)
+   const lip=(y-.55+.026*sq(x/.24)),mouth=g(x/.245,lip/.066)
+   const chin=g(x/.237,(y-.793)/.144)
+   const depth=.87*r*z+.087*brow-.12*socket+.08*cheek+.14*bridge+.163*tip+.073*mouth+.142*chin+.082*g(x/.4,(y-.48)/.25)
+   const slit=Math.max(0,1-sq(x/.237)),lid=Math.max(0,1-eye*eye)
+   const seam=Math.abs(lip)<.024*slit,blink=Math.abs(ey)<.047*lid
+   if(seam||blink)continue
+   const jaw=lip>0?g(x/.34,lip/.34):-.19*mouth
+   const light=.30+.12*sq(1-z)+.42*brow-.25*socket+.56*tip+.34*bridge+.29*cheek+.22*mouth+.26*chin
+   points.push([x,y-.046*brow+.054*cheek+.036*tip,depth,light,jaw,0])
+  }
+ }
+ // Labbra e palpebre
+ for(let i=-22;i<=22;i++){
+  const t=i/22,d=1-t*t
+  for(const sign of [-1,1]){
+   const x=.237*t
+   if(i%2===0)points.push([x,.55-.026*t*t+sign*.022*d,.825-.105*t*t,.54,sign===1?d:-.19*d,0])
+   for(const side of [-1,1]){
+    const u=.293+.185*t
+    if(i%2===0)points.push([side*u,.015-.015*t,.779-.125*t-.006*d,.59,0,sign*.033*d])
+   }
+  }
+ }
+ for(let j=0;j<52;j++){
+  const v=j/51,w=.365+.07*v+1.12*v**5
+  for(let i=-68;i<=68;i++){
+   const t=i/68,x=w*Math.sin(t*1.6),z=Math.cos(t*1.6)
+   const y=.695+v*.78+.16*t*t*v
+   if(y<1-.62*x*x)continue
+   points.push([x,y,.36*z-.105,(.28+.58*t*t+.24*g((Math.abs(t)-.48)/.12,0))*(1-v**6),0,0])
+  }
+ }
+ // Pulviscolo lungo la sagoma e filamenti di luce nel centro del viso.
+ for(let i=0;i<3200;i++){
+  const a=i*2.4,r=Math.sqrt(i/3200),x=r*Math.cos(a),y=r*Math.sin(a)
+  if(i%2){
+   const spread=1+.2*r**5
+   points.push([.765*spread*Math.cos(a)*(1-.18*Math.max(0,Math.sin(a))),spread*Math.sin(a),.12*x,.44*(1-r**3),0,0])
+  }else{
+   const d=(.41+.09*Math.sin(5*a+11*r)+.03*Math.sin(i))*r
+   points.push([d*Math.cos(a),.22+d*Math.sin(a)*.78,.65+y*.09,.78*(1-r**3),0,0])
+  }
+ }
+ const layer=document.createElement('canvas'),c=layer.getContext('2d')
+ layer.width=720;layer.height=576
+ const colors=Array.from({length:32},(_,i)=>'rgba('+(18+i*4)+',255,'+(22+i*2)+','+i/31+')')
+ function halo(x,y,r,color){
+  const light=c.createRadialGradient(x,y,0,x,y,r)
+  light.addColorStop(0,color);light.addColorStop(1,'#36ff5800')
+  c.fillStyle=light;c.fillRect(x-r,y-r,2*r,2*r)
+ }
+ return function(ctx,size,t,word,still){
+  const yaw=still?0:.116*Math.sin(t/1270)+.044*Math.sin(t/603)
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),pitch=still?0:.034*Math.cos(t/708)
+  const blink=still?1:Math.min(1,Math.abs((t+960)%3930-1965)/105)
+  const pulse=word?Math.max(0,1-(t-word)/480):.72
+  const gap=still?.023:pulse*(.018+.056*sq(Math.sin(t/91)+.21*Math.sin(t/42)))
+  c.clearRect(0,0,720,576)
+  c.save();c.translate(360,231);c.scale(207,207)
+  halo(0,.1,1.36,'#16ff5055')
+  halo(0,0,.92,'#061922ed')
+  c.globalCompositeOperation='lighter'
+  halo(.7*sn,.23,.58,'#52ff31aa')
+  halo(.7*sn,.23,.21,'#adff4790')
+  for(const s of [-1,1])halo(.3*s+.78*sn,.02,.205,'#65ff4860')
+  for(let i=0;i<points.length;i++){
+   const [x,y,z,lum,jaw,lid]=points[i],depth=z*cs-x*sn
+   const v=y+gap*jaw+lid*blink+pitch*z,u=x*cs+z*sn
+   const k=1+.07*depth
+   const strength=lum*(1+.3*Math.sin(13*y-t/480)+.23*Math.sin(i*17+t/277))
+   const s=.008+.005*lum
+   c.fillStyle=colors[Math.max(1,Math.min(31,Math.floor(strength*30)))]
+   c.fillRect(u*k-s/2,v*k-s/2,s,s)
+  }
+  c.restore()
+  const w=size*1.25,h=size
+  ctx.drawImage(layer,-w/2,-h/2,w,h)
+ }
+}
 function dashboard(){
+ let face
  const body=document.body,scene=el('scene'),ctx=scene.getContext('2d')
  const orb=document.createElement('canvas'),sky=document.createElement('canvas')
  orb.width=orb.height=900;nucleus(orb);nucleus(el('logo'),true)
@@ -536,11 +651,16 @@ function dashboard(){
   if(!box.height)return
   const size=Math.min(box.width,box.height)*(reduced.matches?1:1+.018*Math.sin(t/810))
   ctx.translate(box.x+box.width/2,box.y+box.height/2)
+  if(speaking){
+   if(!face)face=portrait()
+   face(ctx,Math.min(box.width*1.14,box.height),reduced.matches?0:t,wordTime,reduced.matches)
+   return
+  }
   if(!reduced.matches)ctx.rotate(t*(send.disabled?.00026:.000045))
   ctx.drawImage(orb,-size/2,-size/2,size,size)
  }
  function frame(t){
-  if(t-last>65){draw(t);last=t}
+  if(t-last>(speaking?39:65)){draw(t);last=t}
   if(!reduced.matches&&!document.hidden)animation=requestAnimationFrame(frame)
  }
  function start(){
@@ -561,9 +681,9 @@ function dashboard(){
   el('date').textContent=d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
   el('uptime').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60)
   el('engine').textContent=mode.selectedOptions[0].textContent
-  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.1'
+  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.2'
   el('memory').classList.toggle('active',el('share').checked)
-  el('state').textContent=send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
+  el('state').textContent=speaking?'In lettura':send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
   el('used').textContent=notes?notes.length+' / 500':'—'
   el('usage').style.width=(notes?.length||0)/5+'%'
   el('speech').textContent=el('voices').options.length>1?'Italiano':'Da verificare'
@@ -577,7 +697,8 @@ function dashboard(){
  el('pilotBtn').onclick=el('quickPilot').onclick=()=>{
   mode.value=window.Android?'offline':'pilot';mode.onchange();settings.open=true;settings.scrollTop=0;update()
  }
- el('core').onclick=()=>el('dict').click()
+ addEventListener('lettura',()=>{update();draw(performance.now());chat.scrollTop=chat.scrollHeight})
+ el('core').onclick=()=>el(speaking?'stop':'dict').click()
  el('mobileChat').onclick=()=>{chat.hidden=false;body.classList.toggle('transcript');chat.scrollTop=chat.scrollHeight}
  el('toggleChat').onclick=()=>{
   if(innerWidth<=850){
@@ -588,7 +709,7 @@ function dashboard(){
  }
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){settings.open=brain.open=false;body.classList.remove('transcript')}
-  if(e.code==='Space'&&e.target===body&&!e.repeat&&!settings.open&&!brain.open){e.preventDefault();el('dict').click()}
+  if(e.code==='Space'&&e.target===body&&!e.repeat&&!settings.open&&!brain.open){e.preventDefault();el('core').click()}
  })
  new MutationObserver(()=>{
   const open=brain.open||settings.open

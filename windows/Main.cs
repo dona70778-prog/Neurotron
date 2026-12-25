@@ -12,6 +12,24 @@ using Microsoft.Web.WebView2.WinForms;
 using System.Web.Script.Serialization;
 class MainWindow:Form {
  SpeechSynthesizer speaker;
+ Prompt reading;
+ void InitSpeaker(){
+  if(speaker!=null)return;
+  speaker=new SpeechSynthesizer();
+  speaker.SpeakStarted+=(s,e)=>{if(e.Prompt==reading)Signal("speech","start");};
+  speaker.SpeakProgress+=(s,e)=>{if(e.Prompt==reading)Signal("speech","word");};
+  speaker.SpeakCompleted+=(s,e)=>{
+   if(e.Prompt!=reading)return;
+   reading=null;
+   Signal("speech","end");
+   if(e.Error!=null)Signal("info","Lettura interrotta. Verifica la voce italiana.");
+  };
+ }
+ void StopSpeaker(){
+  reading=null;
+  Signal("speech","end");
+  if(speaker!=null)speaker.SpeakAsyncCancelAll();
+ }
  string chosen="";
  string seen;
  FileStream LockNotes(string dir){
@@ -29,20 +47,23 @@ class MainWindow:Form {
  void Voice(string msg){
   try{
    if(msg=="voices"){
-    if(speaker==null)speaker=new SpeechSynthesizer();
-    var names=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it").Select(x=>x.VoiceInfo.Name).ToArray();
+    InitSpeaker();
+    var names=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it").OrderByDescending(x=>x.VoiceInfo.Culture.Name=="it-IT").Select(x=>x.VoiceInfo.Name).ToArray();
     Signal("voices",new JavaScriptSerializer().Serialize(names));return;
    }
    if(msg=="choose"||msg.StartsWith("choose:")){chosen=msg=="choose"?"":msg.Substring(7);return;}
    if(msg.StartsWith("rate:")){
-    if(speaker==null)speaker=new SpeechSynthesizer();
+    InitSpeaker();
     speaker.Rate=int.Parse(msg.Substring(5));return;
    }
-   if(msg=="stop"){if(speaker!=null)speaker.SpeakAsyncCancelAll();return;}
+   if(msg=="stop"){StopSpeaker();return;}
    if(msg.StartsWith("speak:")){
-    if(speaker==null)speaker=new SpeechSynthesizer();
-    var v=speaker.GetInstalledVoices().First(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it"&&(chosen==""||chosen==x.VoiceInfo.Name));
-    speaker.SpeakAsyncCancelAll();speaker.SelectVoice(v.VoiceInfo.Name);speaker.SpeakAsync(msg.Substring(6));return;
+    InitSpeaker();
+    StopSpeaker();
+    var v=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it"&&(chosen==""||chosen==x.VoiceInfo.Name)).OrderByDescending(x=>x.VoiceInfo.Culture.Name=="it-IT").First();
+    speaker.SelectVoice(v.VoiceInfo.Name);
+    reading=new Prompt(msg.Substring(6));
+    speaker.SpeakAsync(reading);return;
    }
    if(msg=="dict"){
     if(mic==null){
@@ -77,7 +98,7 @@ class MainWindow:Form {
   Application.Run(new MainWindow());
  }
  MainWindow(){
-  FormClosed+=(s,e)=>{if(speaker!=null)speaker.Dispose();if(mic!=null)mic.Dispose();};
+  FormClosed+=(s,e)=>{reading=null;if(speaker!=null)speaker.Dispose();if(mic!=null)mic.Dispose();};
   Text="Neurotron";Width=1220;Height=790;
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron","Profilo")};

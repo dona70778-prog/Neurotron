@@ -1,8 +1,16 @@
-# Neurotron · 0.4.1 in anteprima
+# Neurotron · 0.4.2 in anteprima
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
 Su Windows estrai tutto lo ZIP e apri Neurotron.exe. Servono .NET Framework 4.8 e Microsoft Edge WebView2. L'eseguibile non ha firma Authenticode. Su Android usa l'APK firmato e una WebView aggiornata.
+
+## Novità della 0.4.2
+
+Il nucleo lascia spazio a un volto verde fluo quando Neurotron parla. Tocca il volto per interrompere la lettura. Su PC puoi anche premere Spazio con la pagina a fuoco. Con le animazioni ridotte il volto resta fermo. Il movimento della bocca è indicativo e segue gli eventi disponibili del sintetizzatore.
+
+Apri **Impostazioni**, scegli una voce italiana e una delle cinque velocità, poi seleziona **Prova voce**. Su Android la scelta automatica privilegia le voci locali italiane di qualità più alta dichiarata dal motore. Se mancano, installa i dati vocali italiani e riapri l’app. Orari, percentuali, importi e alcune sigle vengono adattati per la sola lettura.
+
+Anteprime simulate della lettura su [Windows](https://github.com/dona70778-prog/Neurotron/blob/v0.4.2/docs/anteprime/Volto-Windows.png) e [Android](https://github.com/dona70778-prog/Neurotron/blob/v0.4.2/docs/anteprime/Volto-Android.png).
 
 ## Novità della 0.4.1
 

@@ -12,6 +12,8 @@ import org.json.JSONObject;
 import android.content.Intent;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import android.speech.tts.UtteranceProgressListener;
 
 public class Main extends android.app.Activity {
  final Memory memory=new Memory(this);
@@ -20,12 +22,51 @@ public class Main extends android.app.Activity {
  protected void onStop(){synchronized(Memory.class){Memory.visible--;}super.onStop();}
  TextToSpeech voice;
  boolean ready;
+ int reading;
+ final java.util.List<Voice> italian=new java.util.ArrayList<>();
+ void initItalian(){
+  if(isDestroyed())return;
+  java.util.Set<Voice> voices=voice.getVoices();
+  if(voices!=null)for(Voice v:voices){
+   if("it".equals(v.getLocale().getLanguage())&&!v.isNetworkConnectionRequired()
+     &&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)))italian.add(v);
+  }
+  italian.sort(java.util.Comparator.comparing((Voice v)->!java.util.Locale.ITALY.equals(v.getLocale()))
+    .thenComparing(java.util.Comparator.comparingInt(Voice::getQuality).reversed())
+    .thenComparingInt(Voice::getLatency).thenComparing(Voice::getName));
+  voice.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+   void signal(String id,String phase){
+    runOnUiThread(()->{
+     if(isDestroyed()||id==null||!id.startsWith(reading+"/"))return;
+     if("error".equals(phase)){
+      stopVoice();
+      event("info","Lettura interrotta. Verifica la voce italiana.");
+     }else if("end".equals(phase)){
+      reading++;
+      event("speech","end");
+     }else event("speech",phase);
+    });
+   }
+   public void onStart(String id){signal(id,"start");}
+   public void onRangeStart(String id,int start,int end,int frame){signal(id,"word");}
+   public void onDone(String id){if(id!=null&&id.endsWith("/fine"))signal(id,"end");}
+   public void onStop(String id,boolean interrupted){signal(id,"end");}
+   public void onError(String id){signal(id,"error");}
+  });
+  for(Voice v:italian)if(voice.setVoice(v)==TextToSpeech.SUCCESS){ready=true;break;}
+  new Bridge().action("voices","");
+ }
+ void stopVoice(){
+  reading++;
+  event("speech","end");
+  voice.stop();
+ }
  static native byte[] generate(String path,byte[] prompt);
  void event(String type,String text){
   w.post(()->{if(!isDestroyed())w.evaluateJavascript("nativeEvent("+JSONObject.quote(type)+","+JSONObject.quote(text)+")",null);});
  }
  File model(){return new File(getFilesDir(),"locale.gguf");}
- protected void onDestroy(){if(voice!=null)voice.shutdown();super.onDestroy();}
+ protected void onDestroy(){reading++;if(voice!=null){voice.stop();voice.shutdown();}super.onDestroy();}
  protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(result!=RESULT_OK||data==null){if(request==20)event("info","Dettatura annullata.");return;}
@@ -61,7 +102,7 @@ public class Main extends android.app.Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);
-  voice=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ready=voice.setLanguage(java.util.Locale.ITALY)>=0;if(w!=null)new Bridge().action("voices","");}});
+  voice=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS)runOnUiThread(this::initItalian);});
   w=new WebView(this);
   // Ridimensiona la WebView stessa. Il padding interno non riduce il viewport HTML.
   FrameLayout frame=new FrameLayout(this);
@@ -96,14 +137,13 @@ public class Main extends android.app.Activity {
     try{
      if(op.equals("voices")){
       org.json.JSONArray list=new org.json.JSONArray();
-      if(ready && voice.getVoices()!=null)for(android.speech.tts.Voice v:voice.getVoices())
-       if(v.getLocale().getLanguage().equals("it")&&!v.isNetworkConnectionRequired())list.put(v.getName());
+      if(ready)for(Voice v:italian)list.put(v.getName());
       event("voices",list.toString());
      }
-     if(op.equals("choose") && ready){
-      if(text.isEmpty())voice.setLanguage(java.util.Locale.ITALY);
-      else for(android.speech.tts.Voice v:voice.getVoices())
-       if(v.getLocale().getLanguage().equals("it")&&!v.isNetworkConnectionRequired()&&v.getName().equals(text))voice.setVoice(v);
+     if(op.equals("choose")){
+      ready=false;
+      for(Voice v:italian)if((text.isEmpty()||v.getName().equals(text))&&voice.setVoice(v)==TextToSpeech.SUCCESS){ready=true;break;}
+      if(!ready)event("info","Voce non disponibile. Seleziona un’altra voce italiana.");
      }
      if(op.equals("rate"))voice.setSpeechRate(1f+Integer.parseInt(text)*0.1f);
      if(op.equals("dict"))startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -112,22 +152,26 @@ public class Main extends android.app.Activity {
      if(op.equals("speak")){
       if(!ready)event("info","Installa una voce italiana nelle impostazioni di Android.");
       else {
-       voice.stop();
+       stopVoice();
        for(int i=0;i<text.length();){
         int end=Math.min(text.length(),i+3000);
         if(end<text.length()){
          int space=text.lastIndexOf(' ',end);
-         if(space>i+2000)end=space;
+         int sentence=Math.max(text.lastIndexOf(". ",end-1),Math.max(text.lastIndexOf("? ",end-1),text.lastIndexOf("! ",end-1)));
+         if(sentence>i+1500)end=sentence+1;
+         else if(space>i)end=space;
          if(Character.isHighSurrogate(text.charAt(end-1)))end--;
         }
-        if(voice.speak(text.substring(i,end),TextToSpeech.QUEUE_ADD,null,"neuro"+i)==TextToSpeech.ERROR){
+        String id=reading+"/"+i+(end==text.length()?"/fine":"");
+        if(voice.speak(text.substring(i,end),TextToSpeech.QUEUE_ADD,null,id)==TextToSpeech.ERROR){
+         stopVoice();
          event("info","Lettura interrotta. Verifica la voce italiana.");break;
         }
         i=end;
        }
       }
      }
-     if(op.equals("stop"))voice.stop();
+     if(op.equals("stop"))stopVoice();
      if(op.equals("import"))startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),21);
     }catch(Exception e){event("info","Funzione non disponibile sul dispositivo.");}
    });

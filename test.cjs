@@ -31,6 +31,13 @@ assert.throws(()=>reconcile([row],[{...row,text:'sale'}]))
 assert.throws(()=>reconcile([],Array.from({length:501},(_,id)=>({...row,id:String(id)}))))
 const say=new Function('action',code.slice(code.indexOf('function say'),code.indexOf("el('voices').onchange"))+';return say')
 say((op,text)=>assert.equal(text,'Visita Roma codice omesso'))('Visita [Roma](https://esempio.it) ```js alert(1)```')
+for(const [input,expected] of [
+ ['Ore 09:05 e 12:00','Ore 9 e 5 e 12 in punto'],
+ ['30% a 20 °C, 70 km/h','30 per cento a 20 gradi Celsius, 70 chilometri orari'],
+ ['PC, USB e IA. € 7,50','pi ci, u esse bi e intelligenza artificiale. 7,50 euro'],
+ ['12:22:05, 29:70','12:22:05, 29:70']
+])say((op,text)=>{assert.equal(op,'speak');assert.equal(text,expected)})(input)
+console.log('Quattro prove di lettura italiana superate')
 console.log("Quattordici verifiche superate")
 
 // Avvio completo della pagina con ponte Android simulato.
@@ -74,3 +81,23 @@ get('background').checked=false
 get('background').onchange()
 assert.equal(enabled,false)
 console.log("Ponte Android simulato verificato")
+
+// Gli eventi del sintetizzatore governano il volto, anche se mancano gli intervalli delle parole.
+let active=false,refreshes=0
+const hint={}
+doc.body={classList:{toggle(name,on){assert.equal(name,'speaking');active=on},remove(){}}}
+doc.querySelector=()=>hint
+get('core').setAttribute=(name,text)=>{get('core')[name]=text}
+const voiceEvent=new Function('document','el','dispatchEvent','Event','performance',
+ code.slice(code.indexOf('let speaking='),code.indexOf('function action('))+';return nativeEvent'
+)(doc,get,()=>refreshes++,class {},{now:()=>123})
+voiceEvent('speech','start')
+assert.equal(active,true)
+assert.match(get('core')['aria-label'],/fermare/)
+voiceEvent('speech','word')
+assert.equal(refreshes,1)
+voiceEvent('speech','end')
+assert.equal(active,false)
+assert.match(hint.textContent,/nucleo/)
+assert.equal(refreshes,2)
+console.log('Avvio, avanzamento e fine della lettura verificati')
