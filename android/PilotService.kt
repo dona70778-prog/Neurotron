@@ -29,6 +29,7 @@ import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
@@ -60,7 +61,11 @@ class PilotService : AccessibilityService() {
     @Volatile private var running = false
     private var volumeAt = 0L
     private var bar: LinearLayout? = null
-    private val answers = SynchronousQueue<Boolean>()
+    private class Confirmation {
+        val answer = ArrayBlockingQueue<Boolean>(1)
+        val deadline = SystemClock.elapsedRealtime() + 45000L
+    }
+    @Volatile private var pending: Confirmation? = null
 
     override fun onServiceConnected() { on = this }
     override fun onUnbind(intent: Intent?): Boolean { on = null; halt("Pilot disattivato."); return super.onUnbind(intent) }
@@ -78,7 +83,7 @@ class PilotService : AccessibilityService() {
     fun halt(why: String) {
         if (!running) return
         stopped = why
-        answers.offer(false)
+        pending?.answer?.offer(false)
         hangUp()
     }
 
@@ -92,9 +97,9 @@ class PilotService : AccessibilityService() {
             stopped = ""
         }
         val said = try { drive(request, routes.toMutableList()) } catch (e: Stopped) { e.message!! } catch (_: Exception) { "Errore durante il controllo. Pilot interrotto." }
-        running = false
         show(said, null)
         main.postDelayed({ if (!running) hide() }, 8000)
+        running = false
         return said
     }
 
@@ -108,7 +113,7 @@ class PilotService : AccessibilityService() {
             show("Apro \"$app\"", listOf("STOP"))
             val result = open(app, "")
             if (PilotRules.justOpen(request, app))
-                return if (result == "ok") "Ho richiesto l’apertura di $app." else "Non riesco ad aprire $app."
+                return if (result == "ok") "$app è in primo piano." else "Apertura di $app non confermata. $result"
             did.add("open $app -> $result")
             settle()
         }
@@ -265,11 +270,12 @@ class PilotService : AccessibilityService() {
                 val n = item!!.node
                 if (n.isPassword) return "campo password riservato all’utente"
                 val label = own(n).ifEmpty { inside(n) } // as it reads now, not as it did before
-                val drafted = screen.items.any { it.node.isEditable && it.node.refresh() && !it.node.isShowingHintText && !it.node.text.isNullOrBlank() && !PilotRules.enterIsSafe(it.label, codeName(it.node)) }
                 if (!yes("Toccare \"${label.ifEmpty { "pulsante senza nome" }}\" in ${appName(item.pkg)}?"))
                     throw Stopped("Azione annullata.")
                 val already = if (n.isSelected) OPEN_ALREADY else ""
-                if (n.refresh() && (press(n) || tap(n))) "toccato \"${PilotRules.redact(label)}\"$already" else "tocco non riuscito"
+                if (!n.refresh() || !n.isVisibleToUser || n.isPassword || !inFront(item.pkg) || own(n).ifEmpty { inside(n) } != label)
+                    throw Stopped("Il pulsante è cambiato. Tocco annullato.")
+                if (press(n) || tap(n)) "toccato \"${PilotRules.redact(label)}\"$already" else "tocco non riuscito"
             }
             "type" -> {
                 val n = item!!.node
@@ -278,6 +284,8 @@ class PilotService : AccessibilityService() {
                 if (!n.isEditable) return "#${s.id} non è un campo"
                 n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 if (!yes("Scrivere in ${appName(item.pkg)}?\n${s.text}")) throw Stopped("Scrittura annullata.")
+                if (!n.refresh() || !n.isVisibleToUser || !n.isEditable || n.isPassword || !n.isFocused || !inFront(item.pkg))
+                    throw Stopped("Il campo è cambiato. Scrittura annullata.")
                 if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.text) })) "ok" else "scrittura non riuscita"
             }
             "press" -> when (s.text) {
@@ -310,7 +318,9 @@ class PilotService : AccessibilityService() {
         if (f.isPassword) throw Stopped("Inserisci la password manualmente.")
         if (!yes("Premere Invio in ${appName(f.packageName.toString())}? Potrebbe inviare il messaggio."))
             throw Stopped("Invio annullato.")
-        return if (f.refresh() && f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) "ok" else "invio non riuscito"
+        if (!f.refresh() || !f.isFocused || !f.isVisibleToUser || f.isPassword || !inFront(f.packageName.toString()))
+            throw Stopped("Il campo è cambiato. Invio annullato.")
+        return if (f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) "ok" else "invio non riuscito"
     }
 
     private fun press(n: AccessibilityNodeInfo): Boolean = n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -340,24 +350,37 @@ class PilotService : AccessibilityService() {
 
     private fun apps() = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.loadLabel(packageManager).toString() to it.activityInfo.packageName }
 
+    private fun inFront(pkg: String) = rootInActiveWindow?.packageName?.toString() == pkg
+
     private fun open(name: String, front: String): String {
+        check()
+        var target: String? = null
         val site = Regex("""^(https?://)?([\w-]+(\.[\w-]+)+(/\S*)?)$""").find(name.trim())
-        val intent = if (site != null) Intent(Intent.ACTION_VIEW, Uri.parse("https://" + site.groupValues[2])) else {
+        val destination: String
+        val intent = if (site != null) {
+            destination = "https://" + site.groupValues[2]
+            Intent(Intent.ACTION_VIEW, Uri.parse(destination))
+        } else {
             val apps = apps()
-            val want = name.trim().lowercase()
-            val (label, pkg) = apps.firstOrNull { it.first.lowercase() == want } ?: apps.filter { want in it.first.lowercase() || it.first.lowercase() in want }.maxByOrNull { it.first.length }
-                ?: return "$NO_APP \"$name\" sul telefono"
+            val label = name.trim()
+            val pkg = PilotRules.exactPackage(label, apps)
+                ?: return "$NO_APP o nome ambiguo. Controlla il nome esatto."
+            target = pkg
+            destination = "$label ($pkg)"
             if (PilotRules.blocked(pkg, label)) throw Stopped("App sensibile. Apri $label manualmente.")
             if (pkg == front) return "$label è già in primo piano, prosegui"
             packageManager.getLaunchIntentForPackage(pkg) ?: return "$label non si può aprire"
         }
-        val before = SystemClock.uptimeMillis()
-        if (name.length > 200 || !yes("Consentire l’apertura di $name?")) throw Stopped("Apertura annullata.")
+        if (name.length > 200 || !yes("Consentire l’apertura di $destination?")) throw Stopped("Apertura annullata.")
         check()
         try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { return "apertura non riuscita" }
-        while (lastEvent < before && SystemClock.uptimeMillis() - before < 4000) SystemClock.sleep(50)
-        SystemClock.sleep(600)
-        return "ok"
+        if (target == null) return "apertura del sito richiesta"
+        repeat(24) {
+            check()
+            if (inFront(target)) return "ok"
+            SystemClock.sleep(150)
+        }
+        return "Verifica sul telefono quale app è in primo piano."
     }
 
     /** Waits until the screen has been quiet for a moment, 3 seconds at most. */
@@ -410,30 +433,51 @@ class PilotService : AccessibilityService() {
         return said ?: throw Stopped("Modello non disponibile. Controlla il codice e il collegamento USB.")
     }
 
-    /** Your yes, on Ultron's own bar. No answer in 30 seconds means no. */
+    // Ogni conferma ha una risposta distinta. Un tocco tardivo non vale per il passo successivo.
     private fun yes(question: String): Boolean {
-        show(question, listOf("No", "Sì"))
-        val ok = answers.poll(30, TimeUnit.SECONDS) == true
-        check()
-        return ok
+        val prompt = Confirmation()
+        pending = prompt
+        try {
+            check()
+            show(question, listOf("No", "Sì"), prompt)
+            while (true) {
+                check()
+                val left = prompt.deadline - SystemClock.elapsedRealtime()
+                if (left <= 0) throw Stopped("Conferma scaduta dopo 45 secondi. Azione annullata. Ripeti il comando.")
+                val answer = prompt.answer.poll(minOf(left, 500L), TimeUnit.MILLISECONDS) ?: continue
+                check()
+                return answer
+            }
+        } finally { pending = null }
     }
 
     // -------------------------------------------------------------- the bar
     @SuppressLint("SetTextI18n")
-    private fun show(text: String, buttons: List<String>?) = main.post {
+    private fun show(text: String, buttons: List<String>?, prompt: Confirmation? = null) = main.post {
+        if (prompt != null && pending !== prompt) return@post
         val d = resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val manager = getSystemService(WindowManager::class.java)
-        val box = bar ?: LinearLayout(this).apply {
+        // Misura di nuovo lo spazio concesso dal sistema anche dopo una rotazione.
+        val box = bar ?: object : LinearLayout(this@PilotService) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = MeasureSpec.getSize(widthMeasureSpec)
+                val width = (available - px(24)).coerceIn(1, px(560))
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+            }
+        }.apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(16), px(8), px(8), px(8))
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F0170808")); cornerRadius = 24 * d; setStroke(px(1), Color.parseColor("#FF3A3A")) }
+            background = GradientDrawable().apply { setColor(Color.parseColor("#FA210F38")); cornerRadius = 24 * d; setStroke(px(1), Color.parseColor("#80FF54")) }
             filterTouchesWhenObscured = true // no other app may cover the question
-            val p = WindowManager.LayoutParams(resources.displayMetrics.widthPixels - px(24), WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
-            p.gravity = Gravity.TOP
+            val p = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+            p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             p.y = px(40)
-            try { manager.addView(this, p) } catch (_: Exception) { return@post }
+            try { manager.addView(this, p) } catch (_: Exception) {
+                if (prompt != null) halt("Impossibile mostrare la conferma. Riattiva Pilot.")
+                return@post
+            }
             bar = this
         }
         box.removeAllViews()
@@ -445,14 +489,27 @@ class PilotService : AccessibilityService() {
             movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
         }
         box.addView(detail, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        for (b in buttons ?: emptyList()) box.addView(Button(this).apply {
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (buttons != null) box.addView(actions)
+        if (prompt != null) {
+            val timer = TextView(this).apply { gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
+            actions.addView(timer)
+            fun tick() {
+                if (pending !== prompt) return
+                val left = prompt.deadline - SystemClock.elapsedRealtime()
+                timer.text = "${(left.coerceAtLeast(0) + 999) / 1000} s"
+                if (left > 0) main.postDelayed({ tick() }, 1000)
+            }
+            tick()
+        }
+        for (b in buttons ?: emptyList()) actions.addView(Button(this).apply {
             this.text = b
             isAllCaps = false
             filterTouchesWhenObscured = true
             setOnClickListener {
                 if (b == "STOP") halt("Pilot interrotto.")
-                else if (answers.offer(b == "Sì")) {
-                    for (i in 0 until box.childCount) box.getChildAt(i).isEnabled = false
+                else if (prompt != null && pending === prompt && SystemClock.elapsedRealtime() < prompt.deadline && prompt.answer.offer(b == "Sì")) {
+                    for (i in 0 until actions.childCount) actions.getChildAt(i).isEnabled = false
                 }
             }
         })

@@ -1,8 +1,18 @@
-# Neurotron · 0.4.0 in anteprima
+# Neurotron · 0.4.1 in anteprima
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
 Su Windows estrai tutto lo ZIP e apri Neurotron.exe. Servono .NET Framework 4.8 e Microsoft Edge WebView2. L'eseguibile non ha firma Authenticode. Su Android usa l'APK firmato e una WebView aggiornata.
+
+## Novità della 0.4.1
+
+Il logo riprende il nucleo verde fluo. Guarda le anteprime per [Windows](https://github.com/dona70778-prog/Neurotron/blob/v0.4.1/docs/anteprime/Windows.png) e [Android](https://github.com/dona70778-prog/Neurotron/blob/v0.4.1/docs/anteprime/Android.png) con dati simulati.
+
+L’interfaccia viola con il nucleo verde fluo è comune a Windows e Android. Tocca il nucleo per dettare. Su PC puoi anche premere Spazio fuori dai campi. In alto trovi Nuova chat (+), Second Brain (cervello) e le impostazioni (cursori). Su schermo piccolo il fumetto apre la trascrizione. La scelta di inviare ricordi si trova in Second Brain e vale per una sola domanda. Il pulsante Pilot seleziona la modalità del dispositivo e apre la configurazione.
+
+Su Android la chat si adatta alla tastiera e alle barre di sistema. Puoi inviare dalla tastiera o con **Invia**. Installa l’APK sopra la 0.4.0 senza disinstallare. Il formato del Second Brain rimane invariato.
+
+Con Pilot sul telefono prova «Puoi aprire la Calcolatrice?» o «Aprimi l’app Calcolatrice, per favore». Controlla il comando nella prima finestra e il nome e il pacchetto nella seconda. La barra mostra il tempo rimasto. Dopo 45 secondi senza risposta Pilot annulla l’azione. Se più pacchetti hanno lo stesso nome, apri l’app manualmente. Pilot verifica l’app in primo piano e ricontrolla i controlli prima di toccare, scrivere o inviare.
 
 ## Prima conversazione
 

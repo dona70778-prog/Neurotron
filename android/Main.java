@@ -4,6 +4,8 @@ import android.webkit.*;
 
 
 import android.os.Bundle;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import java.net.*;
 import java.io.*;
 import org.json.JSONObject;
@@ -61,11 +63,22 @@ public class Main extends android.app.Activity {
   super.onCreate(b);
   voice=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ready=voice.setLanguage(java.util.Locale.ITALY)>=0;if(w!=null)new Bridge().action("voices","");}});
   w=new WebView(this);
-  w.setOnApplyWindowInsetsListener((v,i)->{
-   v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
-   return i;
-  });
-  setContentView(w);
+  // Ridimensiona la WebView stessa. Il padding interno non riduce il viewport HTML.
+  FrameLayout frame=new FrameLayout(this);
+  frame.setBackgroundColor(0xff120722);
+  w.setBackgroundColor(0xff120722);
+  if(android.os.Build.VERSION.SDK_INT>=30){
+   getWindow().setDecorFitsSystemWindows(false);
+   frame.setOnApplyWindowInsetsListener((v,i)->{
+    android.graphics.Insets area=i.getInsets(WindowInsets.Type.systemBars()
+      |WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+    v.setPadding(area.left,area.top,area.right,area.bottom);
+    return WindowInsets.CONSUMED;
+   });
+  } // Android 8–10 usa adjustResize e le barre gestite dal sistema.
+  frame.addView(w,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
+  setContentView(frame);
+  frame.requestApplyInsets();
   w.getSettings().setJavaScriptEnabled(true);
   w.getSettings().setAllowFileAccess(false);
   w.getSettings().setAllowContentAccess(false);

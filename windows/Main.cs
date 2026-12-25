@@ -78,7 +78,8 @@ class MainWindow:Form {
  }
  MainWindow(){
   FormClosed+=(s,e)=>{if(speaker!=null)speaker.Dispose();if(mic!=null)mic.Dispose();};
-  Text="Neurotron";Width=820;Height=740;
+  Text="Neurotron";Width=1220;Height=790;
+  Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron","Profilo")};
   web.Dock=DockStyle.Fill;Controls.Add(web);
   Shown+=async delegate{

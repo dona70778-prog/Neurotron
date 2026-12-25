@@ -39,16 +39,24 @@ const doc={hidden:false,getElementById:get,querySelectorAll:()=>[],createElement
 let enabled=false,request,visibleData='[]',permit=false
 const Android={action(){},paired:()=>true,enabled:()=>enabled,lastSync:()=>0,background:on=>{enabled=on;return true},
  archive:data=>visibleData=data||visibleData,request:raw=>{request=JSON.parse(raw)}}
-require('node:vm').runInNewContext(code,{document:doc,window:{Android},Android,confirm:()=>permit,setInterval(){},setTimeout(){}})
+let prompt
+require('node:vm').runInNewContext(code,{document:doc,window:{Android},Android,confirm:text=>{prompt=text;return permit},setInterval(){},setTimeout(){}})
 assert.equal(get('mode').options[6].disabled,false)
 get('mode').value='offline'
 get('mode').onchange()
 assert.equal(get('pc').hidden,true)
 assert.equal(get('import').hidden,false)
 get('token').value='codice-di-prova'
-get('q').value='Apri la Calcolatrice'
 const sendMessage=()=>get('q').form.onsubmit({preventDefault(){}})
+get('q').value='a'.repeat(501)
 sendMessage()
+assert.equal(prompt,undefined)
+assert.equal(request,undefined)
+assert.match(get('status').textContent,/500 caratteri/)
+get('q').value='Apri la Calcolatrice'
+sendMessage()
+assert.match(prompt,/Apri la Calcolatrice/)
+assert.equal(get('q').value,'Apri la Calcolatrice')
 assert.equal(request,undefined)
 permit=true
 sendMessage()

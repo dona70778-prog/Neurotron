@@ -3,16 +3,124 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>Neurotron</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;background:#091320;color:#edf6ff;font:16px/1.55 system-ui;max-width:860px;height:100dvh;display:flex;flex-direction:column;padding:16px}
-header,form,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}strong{font-size:21px}b{color:#67efcd}button,input{font:inherit;color:inherit;background:#18283e;border:1px solid #30445e;border-radius:14px;padding:10px 13px;min-width:0}button{cursor:pointer}button:hover{border-color:#67efcd}button:disabled{opacity:.5}#send{background:#67efcd;color:#09221e;font-weight:bold}#q{flex:1}
-main{flex:1;overflow:auto;padding:20px 0}article{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;padding:14px;background:#112034;border-radius:15px;width:fit-content;max-width:92%}.me{margin-left:auto;background:#204467}
-section{margin:6vh auto 0;text-align:center}h1{font-size:clamp(23px,5vw,36px);margin:8px}p,small{color:#abc0d8}nav{justify-content:center}details{overflow:auto;max-height:58vh;margin:12px 0}summary{cursor:pointer;color:#79e7d2}label,input{display:block;width:100%}label{margin-top:8px}small{padding:7px 0}svg{width:96px;filter:drop-shadow(0 0 16px #27ddbf72)}
-select{background:#18283e;color:white;border:1px solid #30445e;border-radius:12px;padding:8px;max-width:100%}
-details{flex-shrink:0;margin:6px 0}main{min-height:0}section{margin-top:1vh}
-@media(max-height:650px){body{padding:6px}svg{display:none}header strong{font-size:17px}button{padding:6px}details[open]{max-height:42vh}}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#8350b8 transparent}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--green:#80ff54;--line:#cb99ff47;--pale:#dac7ef;--mono:Consolas,"Courier New",monospace}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;color:#faf5ff;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 43%,#4a1a78 0,#2b0d50 46%,#120722 95%);display:flex;flex-direction:column;padding:22px 2.5vw 18px;isolation:isolate}
+body:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#c99aff0a 1px,transparent 1px),linear-gradient(90deg,#c99aff0a 1px,transparent 1px);background-size:50px 50px;z-index:-1}
+header,form,nav,.row,.tools,.mark,.legend,.panelTitle,.controls,.tag{display:flex;align-items:center;gap:10px}
+header,.row,.panelTitle{justify-content:space-between}
+header{flex:none;padding-bottom:15px;border-bottom:1px solid var(--line)}
+.mark{gap:14px}.logo{width:53px;height:53px}
+strong{font-size:clamp(17px,2vw,24px);font-weight:600;letter-spacing:.28em}
+.sub,.tag,.legend,.panelTitle,time,.clock,.label{font:600 11px/1.4 var(--mono);letter-spacing:.15em;text-transform:uppercase}
+.sub{color:var(--pale);letter-spacing:.16em}.clock{text-align:right;margin-right:12px;color:var(--pale);font-size:10px}
+time{font-size:22px;display:block;letter-spacing:.06em;color:white;font-weight:400}
+button,input,select{font:inherit;color:inherit;min-width:0;background:#1a0a30cc;border:1px solid var(--line);border-radius:12px;padding:10px 13px}
+button,summary{cursor:pointer;touch-action:manipulation}
+button:hover,summary:hover{border-color:var(--green);color:var(--green)}
+button:disabled{opacity:.55}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.icon{display:grid;place-items:center;width:42px;height:42px;padding:0;flex:none}
+.tools .icon{background:#300e505e}
+#scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.stage{display:grid;grid-template-columns:24% 1fr 24%;min-height:0;flex:1;align-items:start;gap:14px;padding-top:24px}
+.glass,details[open],#composer{background:linear-gradient(120deg,#301349d9,#160a2ce6);border:1px solid var(--line);box-shadow:0 12px 40px #09011840,inset 0 1px #ffffff0a;border-radius:18px}
+.glass{overflow:auto;max-height:100%;padding:17px}
+.panelTitle{color:var(--green);font-size:12px;width:100%;background:none;border:0;border-radius:0;padding:0}
+.panelTitle span{display:flex;align-items:center;gap:9px}
+.panelTitle svg{width:17px;height:17px}
+#chat{grid-column:1;grid-row:1;display:flex;flex-direction:column;max-height:100%;min-height:0}
+#messages{overflow:auto;overflow-wrap:anywhere;min-height:0}
+#intro{margin:14px 0 0;color:var(--pale);font-size:14px}
+article{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;padding:10px;background:#ae77ff15;border-radius:12px}
+.me{color:#d8ffc5;background:#94ff6314}
+#system{grid-column:3;grid-row:1;display:grid;gap:16px}
+.row{font-size:13px;color:var(--pale);gap:8px}
+.row b{color:#faf5ff;font-weight:500;text-align:right}
+.label{color:#cdb6e7;font-size:10px}
+.meter{height:5px;border-radius:5px;margin:9px 0 0;background:#ffffff20;overflow:hidden}
+.meter i{height:100%;display:block;background:var(--green)}
+#engine{font-size:15px;display:block;margin:4px 0}
+#modePanel{border-top:1px solid var(--line);padding-top:12px}
+#pilotBtn{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--green);border-radius:30px;border-color:#80ff5466;background:#80ff5409}
+.center{grid-column:2;grid-row:1;align-self:stretch;display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:0;gap:8px}
+#core{background:none;border:0;padding:0;width:min(100%,52vh);flex:1;max-height:54vh;border-radius:50%;min-height:0}
+.legend{color:var(--green);font-size:12px;letter-spacing:.25em;justify-content:center}
+.dot{width:7px;height:7px;background:var(--green);box-shadow:0 0 12px #80ff54;border-radius:50%;display:inline-block}
+.hint{color:#ede1ff;font-size:15px;text-align:center}
+footer{width:min(720px,100%);align-self:center;flex:none;padding-top:10px}
+nav{justify-content:center;overflow:auto;scrollbar-width:none;padding:2px}
+nav button,.tag{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:32px;flex:none;white-space:nowrap;font-size:13px;padding:8px 14px;background:#37155499}
+nav svg{width:16px;height:16px;color:#cda5ff}
+#composer{padding:7px 9px;border-radius:28px;border-color:#bb86faaa;background:#210d37ed;margin-top:11px;gap:6px;flex-wrap:nowrap}
+#composer:focus-within{border-color:var(--green)}
+#q{flex:1;padding:8px 4px;background:none;border:0;outline:0;font-size:16px}
+::placeholder{color:#cbb5df}
+#composer .icon{border-radius:50%;border:0;background:transparent}
+#composer #send{background:var(--green);color:#14270a;box-shadow:0 0 20px #80ff5433}
+#status{display:block;color:var(--pale);text-align:center;max-height:10vh;overflow:auto;margin-top:7px;font-size:12px}
+.controls{margin-top:12px;flex-wrap:wrap}
+#shareLabel{display:flex;gap:9px;align-items:center;font-size:14px;margin:10px 0}
+input[type=checkbox]{accent-color:var(--green);width:18px!important;height:18px;flex:none}
+details:not([open]){display:none}
+details[open]{position:absolute;z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);width:min(94%,510px);max-height:92%;overflow:auto;background:#210f38;box-shadow:0 0 0 100vmax #0b031ebd;padding:0 20px 20px}
+summary{list-style:none;color:var(--green);padding:17px 0;position:sticky;top:0;background:#210f38;z-index:1;font-weight:600;font-size:17px}
+summary:after{content:"×";float:right;font-size:24px;line-height:1}
+details p,details small{color:var(--pale);font-size:14px}
+details label{display:block;margin:13px 0}
+details input,select{display:block;width:100%;margin-top:5px}
+details input[type=checkbox]{display:inline;vertical-align:middle}
+details button{margin:5px 0}
+#done,#add button{background:var(--green);color:#122407}
+#done{width:100%}
+#mobileChat{display:none}
+body:not(.hasAnswer) #speak,body:not(.hasAnswer) #stop{display:none}
+body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[open]) footer{pointer-events:none}
+#shareLabel:has(input:checked){color:var(--green)}
+#memory.active{background:#80ff5422;color:var(--green)}
+@media(max-width:850px){
+ body{padding:14px 14px 12px}
+ header{border:0;padding:0}.clock,#system{display:none}
+ .mark{gap:8px}.logo{width:39px;height:39px}strong{font-size:15px;letter-spacing:.15em}.sub{font-size:9px;letter-spacing:.07em}
+ .tools{gap:2px}.tools .icon{border:none;background:none;width:36px}
+ #mobileChat{display:grid}
+ .stage{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:8px 0 0}
+ .center{flex:1;gap:8px}
+ #core{max-height:min(56vh,105vw);width:100%}
+ #chat{display:none;max-height:48%;padding:12px}
+ .conversation #chat,.transcript #chat{display:flex}
+ .transcript #chat{flex:1;max-height:100%}
+ .transcript .center,.conversation .hint,.conversation #suggestions{display:none}
+ .conversation .center{max-height:42%}
+ .conversation #chat{flex:1;max-height:100%}
+ nav{justify-content:safe center;gap:7px}
+ nav button{font-size:12px;padding:8px 10px}
+ #composer{gap:2px;padding:6px}
+ .hint{font-size:18px}
+}
+@media(max-height:520px){
+ body{padding:6px 10px}
+ header{padding-bottom:0;border:0}
+ .logo{width:34px;height:34px}
+ #suggestions,.hint,.legend,.sub{display:none}
+ footer{padding:0}#composer{margin-top:4px;padding:4px}#status{margin-top:3px}
+ .stage{padding-top:5px}
+ .conversation .center{display:none}
+ #chat{max-height:100%}
+}
+@media(max-height:300px){header,#status{display:none}.stage{padding:0}}
+@media(max-width:370px){.logo{width:32px;height:32px}.mark{gap:4px}.tools .icon{width:32px}strong{letter-spacing:.1em;font-size:14px}body{padding-left:8px;padding-right:8px}}
 </style>
-<header><strong><b>◉</b> Neurotron</strong><button id="reset">Nuova chat</button></header>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header>
+ <div class="mark"><canvas class="logo" id="logo" width="160" height="160" aria-hidden="true"></canvas><div><strong>NEUROTRON</strong><div class="sub" id="platform">Interfaccia neurale</div></div></div>
+ <div class="tools"><div class="clock"><time id="clock"></time><span id="date"></span></div>
+ <button class="icon" id="reset" title="Nuova chat" aria-label="Nuova chat" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="icon" id="mobileChat" title="Trascrizione" aria-label="Trascrizione" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 3V6q0-2 2-2M7 9h10M7 13h7"/></svg></button><button class="icon" id="memory" title="Second Brain" aria-label="Second Brain" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6a4 4 0 0 0-8 1 4 4 0 0 0-1 7 4 4 0 0 0 2 5 4 4 0 0 0 7-2V6a4 4 0 0 1 8 1 4 4 0 0 1 1 7 4 4 0 0 1-2 5 4 4 0 0 1-7-2M7 8q0 3 3 3m7-3q0 3-3 3M5 19q0-4 3-4m11 4q0-4-3-4"/></svg></button><button class="icon" id="config" title="Impostazioni" aria-label="Impostazioni" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0m5 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg></button></div>
+</header>
 <details id="brain"><summary id="count">Second Brain · Memoria personale</summary>
+<label id="shareLabel"><input style="display:inline;width:auto" type="checkbox" id="share" autocomplete="off"> Invia all’IA fino a 3 ricordi pertinenti per la prossima domanda</label>
 <p>Note cifrate su questo dispositivo. Scrivi «Ricorda: …» nella chat per salvare un altro ricordo.</p>
 <form id="add"><input id="note" style="flex:1" placeholder="Nota, preferenza o correzione" maxlength="1500" required><button>Salva</button></form>
 <label>Cerca nei ricordi<input id="filter" type="search"></label>
@@ -26,7 +134,7 @@ details{flex-shrink:0;margin:6px 0}main{min-height:0}section{margin-top:1vh}
 <button id="sync">Sincronizza via USB</button>
 <p>Usa il codice del motore PC nelle impostazioni. Sincronizza sul PC, poi sul telefono e di nuovo sul PC. Sono incluse le eliminazioni.</p>
 <div id="notes"></div></details>
-<label style="margin:0;font-size:14px"><input style="display:inline;width:auto" type="checkbox" id="share" autocomplete="off"> Invia all’IA fino a 3 ricordi pertinenti per la prossima domanda</label>
+
 <details id="settings"><summary>Configura l’intelligenza artificiale</summary>
 <label>Modalità<br><select id="mode">
 <option value="local">Modello locale sul PC</option>
@@ -48,16 +156,35 @@ details{flex-shrink:0;margin:6px 0}main{min-height:0}section{margin-top:1vh}
 <label>Chiave API facoltativa<input id="key" type="password" autocomplete="off"></label>
 <p>Messaggi e chiave vengono inviati al server indicato. Usa solo servizi fidati. Potrebbero esserci costi. La chat e la chiave restano nell’app fino alla chiusura. Le note rimangono salvate.</p>
 </div><button id="done">Chiudi impostazioni</button></details>
-<main id="chat" aria-live="polite"><section id="intro">
-<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="13" fill="#6ef4d4"/><g stroke="#6ef4d4" fill="none" stroke-width="2"><ellipse cx="50" cy="50" rx="47" ry="19"/><ellipse cx="50" cy="50" rx="47" ry="19" transform="rotate(60 50 50)"/><ellipse cx="50" cy="50" rx="47" ry="19" transform="rotate(120 50 50)"/></g></svg>
-<h1>Come posso aiutarti?</h1><p>Prova questi comandi anche senza connessione.</p>
-<nav><button>Che ore sono?</button><button>Che giorno è?</button><button>Calcola 12 + 30</button></nav>
-</section></main>
-<small id="status">Configura il motore per la chat IA</small>
-<nav id="audio"><button id="dict">Detta</button><button id="speak">Leggi</button><button id="stop">Ferma voce</button></nav>
-<form><input id="q" aria-label="Messaggio" placeholder="Scrivi un messaggio…" required maxlength="12000" autocomplete="off"><button id="send">Invia</button></form>
+<div class="stage">
+ <main id="chat" class="glass">
+  <button class="panelTitle" id="toggleChat" aria-expanded="true"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 3V6q0-2 2-2M7 9h10M7 13h7"/></svg>Trascrizione</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  <div id="messages" aria-live="polite"><p id="intro">Tocca il nucleo per parlare o scrivi un comando qui sotto.</p></div>
+ </main>
+ <div class="center">
+  <button id="core" title="Avvia dettatura" aria-label="Tocca il nucleo per parlare"></button>
+  <div class="legend"><i class="dot"></i><span id="state">In attesa</span></div>
+  <div class="hint">Tocca il nucleo per parlare</div>
+ </div>
+ <aside class="glass" id="system">
+  <div class="panelTitle"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>Sistema</span><i class="dot"></i></div>
+  <div><div class="row">Second Brain<b id="used">0 / 500</b></div><div class="meter"><i id="usage"></i></div></div>
+  <div class="row">Voce<b id="speech">Italiano</b></div>
+  <div class="row">Sessione<b id="uptime">00:00</b></div>
+  <div id="modePanel"><span class="label">Modalità</span><b id="engine"></b></div>
+  <button id="pilotBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Configura Pilot</button>
+ </aside>
+</div>
+<footer>
+ <nav id="suggestions"><button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2"/></svg>Che ore sono?</button><button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 7h8M8 12h1m6 0h1m-8 4h1m6 0h1"/></svg>Calcola 12 + 30</button><button id="quickPilot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Pilot</button></nav>
+ <form id="composer">
+ <button class="icon" id="dict" title="Detta" aria-label="Detta" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><input id="q" aria-label="Messaggio" placeholder="Scrivi un comando…" enterkeyhint="send" required maxlength="12000" autocomplete="off">
+ <button class="icon" id="speak" title="Leggi la risposta" aria-label="Leggi la risposta" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button><button class="icon" id="stop" title="Ferma voce" aria-label="Ferma voce" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5Z"/></svg></button><button class="icon" id="send" title="Invia" aria-label="Invia" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/></svg></button>
+ </form>
+ <small id="status" role="status">Comandi locali disponibili</small>
+</footer>
 <script>
-const el=id=>document.getElementById(id), chat=el('chat'), q=el('q'), send=el('send'), settings=el('settings')
+const el=id=>document.getElementById(id), chat=el('messages'), q=el('q'), send=el('send'), settings=el('settings')
 let lastAnswer='',syncing=false,tombs=[],session=String(Date.now())
 const mode=el('mode'),hub='http://127.0.0.1:18761/'
 const info=t=>el('status').textContent=t
@@ -97,7 +224,8 @@ el('rate').onchange=()=>action('rate',el('rate').value)
 el('stop').onclick=()=>action('stop')
 let historyIA=[], dest=''
 function bubble(t,me=false){
- if(!me){lastAnswer=t;if(el('read').checked)say(t)}
+ if(!me){lastAnswer=t;document.body?.classList.add('hasAnswer');if(el('read').checked)say(t)}
+ if(document.body){document.body.classList.add('conversation');chat.hidden=false;el('toggleChat').setAttribute('aria-expanded','true')}
  el('intro').hidden=true
  const a=document.createElement('article')
  a.className=me?'me':''
@@ -280,8 +408,11 @@ function submit(t){
  if(/^ricorda:/i.test(t)){if(remember(t.slice(8).trim())){q.value='';el('brain').open=true}return}
  for(const cmd of commands){const out=cmd(t);if(out){bubble(t,true);bubble(out);q.value='';return}}
  const route=mode.value
- if(route==='offline'&&!confirm('Pilot leggerà lo schermo e agirà su Android. Il comando viene elaborato sul telefono. Per interrompere premi STOP o due volte Volume giù. Continuare?'))return
- if(route==='phone'&&!confirm('Pilot può aprire app e invia il testo dello schermo al PC via USB. Per interrompere premi STOP o due volte Volume giù. Continuare?'))return
+ if(['offline','phone'].includes(route)){
+  if(t.length>500){info('Riduci il comando Pilot a 500 caratteri.');return}
+  const notice=route==='offline'?'Pilot può leggere lo schermo e agire su Android. Il comando viene elaborato sul telefono.':'Pilot può aprire app e invia il testo dello schermo al PC via USB.'
+  if(!confirm(notice+' Per interrompere premi STOP o due volte Volume giù.\n\nComando: '+t+'\n\nContinuare?'))return
+ }
  const base=route==='offline'?'offline':route==='phone'?'phone':route==='gguf'?'gguf':route!=='api'?hub+route:el('server').value.trim().replace(/\/+$/,''), model=el('model').value.trim()
  if(route==='api'&&(!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w.-]+)*$/i.test(base)&&!(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)&&window.chrome?.webview)||!model)){
  settings.open=true;el('status').textContent='Inserisci un server HTTPS e un modello.';return}
@@ -298,8 +429,181 @@ function submit(t){
  bubble(t,true);settings.open=false;info('Attendo la risposta…');dispatch(payload)
 }
 q.form.onsubmit=e=>{e.preventDefault();submit(q.value.trim())}
-document.querySelectorAll('#intro nav button').forEach(b=>b.onclick=()=>submit(b.textContent))
+document.querySelectorAll('#suggestions button:not(#quickPilot)').forEach(b=>b.onclick=()=>submit(b.textContent))
 el('done').onclick=()=>settings.open=false
-el('reset').onclick=()=>{action('stop');lastAnswer='';session=String(Date.now());historyIA=[];el('share').checked=false;chat.querySelectorAll('article').forEach(a=>a.remove());el('intro').hidden=false;q.value='';el('status').textContent='Pronto'}
+el('reset').onclick=()=>{document.body?.classList.remove('conversation','transcript','hasAnswer');action('stop');lastAnswer='';session=String(Date.now());historyIA=[];el('share').checked=false;chat.querySelectorAll('article').forEach(a=>a.remove());el('intro').hidden=false;q.value='';el('status').textContent='Pronto'}
+
+// Il nucleo viene disegnato localmente anche senza rete o modello.
+function nucleus(c,logo=false){
+ const g=c.getContext('2d'),n=c.width/2,T=Math.PI*2
+ g.save();g.translate(n,n);g.scale(n/300,n/300)
+ let seed=365
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ function mist(x,y,r,colors){
+  const v=g.createRadialGradient(x,y,0,x,y,r)
+  colors.forEach((s,i)=>v.addColorStop(i/(colors.length-1),s))
+  g.fillStyle=v;g.fillRect(x-r,y-r,2*r,2*r)
+ }
+ function arc(r,a,b,color,w){
+  g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.arc(0,0,r,a,b);g.stroke()
+ }
+ if(logo)g.scale(1.11,1.11)
+ mist(0,0,290,['#3bff40a6','#55ff4936','#75ff4500'])
+ if(!logo){
+  for(let i=0;i<180;i++){
+   const major=i%15===0
+   g.fillStyle=major?'#c6ffad':'#e2cbff7a';g.fillRect(-.65,259,major?2:1,major?13:i%5?4:8)
+   g.rotate(T/180)
+  }
+  for(const r of [197,224,251])arc(r,0,T,'#d7c0ff50',.8)
+  for(let j=0;j<4;j++){
+   arc(226,j*T/4+.16,j*T/4+.82,'#d2afffcc',2)
+   arc(244,j*T/4+.88,j*T/4+1.4,'#a9ff80c9',2)
+   g.fillStyle='#beff85';g.beginPath();g.arc(224,0,3.8,0,T);g.fill();g.rotate(T/4)
+  }
+ }else{
+  for(let k=0;k<3;k++){
+   arc(234,k*T/3+.12,k*T/3+1.91,'#b4ff81',14)
+   g.fillStyle='#b1ff77';g.beginPath();g.arc(234,0,15,0,T);g.fill();g.rotate(T/3)
+  }
+ }
+ mist(0,0,185,['#a2ff28','#0c942d','#054328','#071c17aa','#071c1700'])
+ g.globalCompositeOperation='lighter'
+ // Reticolo di punti sulla superficie del nucleo.
+ for(let k=0;k<(logo?54:118);k++){
+  const phi=(k/(logo?53:117)-.5)*Math.PI
+  const m=Math.ceil((logo?100:255)*Math.cos(phi))
+  for(let i=0;i<m;i++){
+   const a=i/m*T,x=Math.cos(a)*Math.cos(phi),y=Math.sin(phi),z=Math.sin(a)*Math.cos(phi)
+   const f=Math.sin(6*x+4*y+2*z)+Math.cos(6*y-3*z+2*x)+.45*Math.sin(13*z+9*x)
+   const r=164+f*7,dx=r*x+8*Math.sin(4*y+z),dy=r*y+12*Math.sin(4*x-2*z)
+   const s=(logo?3.7:1.55)*(1.2+rand()*.65)
+   g.fillStyle=z>0?'#62ff38':'#4bff97';g.globalAlpha=(z>0?.46:.15)+rand()*.28
+   g.fillRect(dx,dy,s,s)
+  }
+ }
+ g.globalAlpha=1
+ for(let k=0;k<15;k++){
+  g.beginPath()
+  for(let j=0;j<=640;j++){
+   const a=T*j/640,r=150+18*Math.sin(a*3+k*.24)+12*Math.sin(a*5-k*.1)+6*Math.cos(8*a+k*.23)
+   g.lineTo(r*Math.cos(a),r*Math.sin(a))
+  }
+  g.lineWidth=logo?3:1.2;g.strokeStyle='#5aff302e';g.stroke()
+ }
+ for(let i=0;i<1900;i++){
+  const a=rand()*T,r=rand()**1.8*120+(i%3?96:0),s=rand()*2.6
+  g.fillStyle='#adff7a';g.globalAlpha=rand()*.85;g.fillRect(r*Math.cos(a),r*Math.sin(a),s,s)
+ }
+ g.globalAlpha=1
+ mist(-7,1,100,['#deffbc','#83ff2088','#50ff0000'])
+ g.restore()
+}
+function dashboard(){
+ const body=document.body,scene=el('scene'),ctx=scene.getContext('2d')
+ const orb=document.createElement('canvas'),sky=document.createElement('canvas')
+ orb.width=orb.height=900;nucleus(orb);nucleus(el('logo'),true)
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ let w,h,scale,last=0,animation=0
+ function resize(){
+  scale=Math.min(devicePixelRatio,2);w=innerWidth;h=innerHeight
+  // La WebView può partire prima che Android assegni lo spazio alla pagina.
+  if(!(w>0&&h>0))return
+  scene.width=sky.width=w*scale;scene.height=sky.height=h*scale
+  const c=sky.getContext('2d')
+  c.scale(scale,scale)
+  for(let j=0;j<w*.8;j++){
+   const s=Math.random()*1.7
+   c.fillStyle=j%4?'#dca6ff60':'#bcff8280';c.fillRect(Math.random()*w,Math.random()*h,s,s)
+  }
+  for(let j=0;j<48;j++){
+   const p=j/47
+   c.strokeStyle=j%13?'#c37aff27':'#e6b2ff70';c.lineWidth=j%13?.65:1.1;c.beginPath()
+   for(let x=0;x<=w;x+=2){
+    const t=x/w,u=2*Math.abs(t-.5)
+    const y=h*(.55+.14*Math.sin(9*t+p*3)*u+.06*Math.sin(31*t+4*p)*u+.09*(p-.5))
+    c.lineTo(x,y)
+   }
+   c.stroke()
+  }
+  draw(performance.now())
+  chat.scrollTop=chat.scrollHeight
+ }
+ function draw(t){
+  if(!sky.width||!sky.height||!w||!h)return
+  const box=el('core').getBoundingClientRect()
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);ctx.drawImage(sky,0,0,w,h)
+  if(!box.height)return
+  const size=Math.min(box.width,box.height)*(reduced.matches?1:1+.018*Math.sin(t/810))
+  ctx.translate(box.x+box.width/2,box.y+box.height/2)
+  if(!reduced.matches)ctx.rotate(t*(send.disabled?.00026:.000045))
+  ctx.drawImage(orb,-size/2,-size/2,size,size)
+ }
+ function frame(t){
+  if(t-last>65){draw(t);last=t}
+  if(!reduced.matches&&!document.hidden)animation=requestAnimationFrame(frame)
+ }
+ function start(){
+  cancelAnimationFrame(animation)
+  if(document.hidden)return
+  resize()
+  if(!reduced.matches)animation=requestAnimationFrame(frame)
+ }
+ addEventListener('resize',resize)
+ document.addEventListener('visibilitychange',start)
+ reduced.addEventListener('change',start)
+ new ResizeObserver(()=>draw(performance.now())).observe(el('core'))
+ start()
+ const began=Date.now(),pad=n=>String(n).padStart(2,'0')
+ function update(){
+  const d=new Date(),elapsed=Math.floor((d-began)/1000)
+  el('clock').textContent=pad(d.getHours())+':'+pad(d.getMinutes())
+  el('date').textContent=d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
+  el('uptime').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60)
+  el('engine').textContent=mode.selectedOptions[0].textContent
+  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.1'
+  el('memory').classList.toggle('active',el('share').checked)
+  el('state').textContent=send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
+  el('used').textContent=notes?notes.length+' / 500':'—'
+  el('usage').style.width=(notes?.length||0)/5+'%'
+  el('speech').textContent=el('voices').options.length>1?'Italiano':'Da verificare'
+ }
+ update();setInterval(update,1000)
+ addEventListener('resize',update)
+ mode.addEventListener('change',update)
+ const brain=el('brain')
+ el('memory').onclick=()=>brain.open=!brain.open
+ el('config').onclick=()=>settings.open=!settings.open
+ el('pilotBtn').onclick=el('quickPilot').onclick=()=>{
+  mode.value=window.Android?'offline':'pilot';mode.onchange();settings.open=true;settings.scrollTop=0;update()
+ }
+ el('core').onclick=()=>el('dict').click()
+ el('mobileChat').onclick=()=>{chat.hidden=false;body.classList.toggle('transcript');chat.scrollTop=chat.scrollHeight}
+ el('toggleChat').onclick=()=>{
+  if(innerWidth<=850){
+   body.classList.remove('conversation','transcript')
+  }else{
+   chat.hidden=!chat.hidden;el('toggleChat').setAttribute('aria-expanded',!chat.hidden)
+  }
+ }
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){settings.open=brain.open=false;body.classList.remove('transcript')}
+  if(e.code==='Space'&&e.target===body&&!e.repeat&&!settings.open&&!brain.open){e.preventDefault();el('dict').click()}
+ })
+ new MutationObserver(()=>{
+  const open=brain.open||settings.open
+  for(const node of document.querySelectorAll('header,.stage,footer'))node.inert=open
+ }).observe(body,{subtree:true,attributes:true,attributeFilter:['open']})
+ for(const panel of [settings,brain]){
+  panel.addEventListener('toggle',()=>{
+   if(panel.open){panel.scrollTop=0;panel.querySelector('summary').focus()}
+  })
+ }
+ document.addEventListener('click',e=>{
+  if(e.target===body)settings.open=brain.open=false
+ })
+}
+if(document.body)dashboard()
+
 </script></html>
 
