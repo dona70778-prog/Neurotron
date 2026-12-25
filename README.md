@@ -1,4 +1,4 @@
-# Neurotron · 0.4.10
+# Neurotron — 0.4.11
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -80,3 +80,6 @@ Copia separata da 0.4.8/integrazione Strata e aggiunta Aggiorna di Willo 0.4.9. 
 - Verificati 20 manifesti, backend con test deterministici, rifiuto, esclusione file protetti, deduplicazione, ZIP, template JSON, URL privati, regressione Groq/lettura/wake/Aggiorna. GGUF reale, prova completa delle skill con modello e Galaxy fisico non eseguiti. La configurazione e gli archivi esistenti non vengono resettati.
 
 - Test Wi-Fi HTTPS non avviato: ambiente engine02 privo della dipendenza cryptography (wifi.py invariato); fusione e controllo autorizzazioni via test_motore superati.
+
+### 0.4.11 — Skill autonome Android (Groq Free)
+Apri Impostazioni in modalità Groq oppure scrivi/detta `skill`. Scegli una delle 16 funzioni testuali, incolla dati o scegli un file di testo UTF-8, controlla il contenuto e conferma l'invio a Groq. Nessuna cronologia o nota viene allegata. Si tratta di adattamenti: riepiloghi di PDF e web richiedono testo estratto; ricerca guidata usa fonti fornite, analisi del codice non esegue strumenti. Backup, deduplica, organizzazione e indicizzazione rimangono sul PC. Nessun servizio a pagamento attivato. Limite 3000 caratteri, una richiesta per operazione, soggetta alla quota Free.

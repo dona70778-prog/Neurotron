@@ -116,3 +116,6 @@ Copia separata da 0.4.8/integrazione Strata e aggiunta Aggiorna di Willo 0.4.9. 
 - Verificati 20 manifesti, backend con test deterministici, rifiuto, esclusione file protetti, deduplicazione, ZIP, template JSON, URL privati, regressione Groq/lettura/wake/Aggiorna. GGUF reale, prova completa delle skill con modello e Galaxy fisico non eseguiti. La configurazione e gli archivi esistenti non vengono resettati.
 
 - Test Wi-Fi HTTPS non avviato: ambiente engine02 privo della dipendenza cryptography (wifi.py invariato); fusione e controllo autorizzazioni via test_motore superati.
+
+## 0.4.11 Android — skill autonome
+- VersionCode 15. Modalità Groq Free: 16 adattamenti testuali, richiesta singola isolata, senza cronologia/ricordi; conferma esplicita per inviare il testo incluso quello scelto con SAF. Nessun accesso automatico a posta/calendario/web, nessuna esecuzione di codice; quattro skill filesystem restano PC. Non importare PDF come testo binario. Mantieni i limiti 3000 caratteri (12000 byte), nessun nuovo permesso, nessun invio o salvataggio automatico. Provare menu, rifiuto, file, risposta vera, quota, voce e aggiornamento sul Galaxy. Conservare firma e dati.

@@ -111,6 +111,22 @@ public class Main extends android.app.Activity {
  protected void onDestroy(){localSpeech.stop("Ascolto locale terminato.");unregisterReceiver(screenOff);stopPilot();reading++;if(voice!=null){voice.stop();voice.shutdown();}super.onDestroy();}
  protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==23){
+   if(result!=RESULT_OK||data==null||data.getData()==null){skillFileError("Selezione annullata.");return;}
+   android.net.Uri uri=data.getData();
+   if(!"content".equals(uri.getScheme())){skillFileError("File non valido.");return;}
+   new Thread(()->{
+    try(InputStream in=getContentResolver().openInputStream(uri)){
+     if(in==null)throw new IOException();
+     ByteArrayOutputStream buf=new ByteArrayOutputStream();
+     byte[] chunk=new byte[2048];int n;
+     while((n=in.read(chunk))!=-1){if(buf.size()+n>12000)throw new IOException();buf.write(chunk,0,n);}
+     String value=java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(buf.toByteArray())).toString();
+     if(value.length()>3000||value.indexOf((char)0)>=0||value.trim().isEmpty())throw new IOException();
+     event("skillFile",new JSONObject().put("ok",true).put("text",value).toString());
+    }catch(Exception e){skillFileError("File non leggibile: scegli testo UTF-8 fino a 3000 caratteri.");}
+   }).start();return;
+  }
   if(result!=RESULT_OK||data==null){if(request==20)event("info","Dettatura annullata.");return;}
   if(request==20){
    java.util.List<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -129,6 +145,9 @@ public class Main extends android.app.Activity {
     }catch(Exception e){tmp.delete();event("info","Importazione non riuscita. Controlla file e spazio libero.");}
    }).start();
   }
+ }
+ void skillFileError(String message){
+  try{event("skillFile",new JSONObject().put("ok",false).put("error",message).toString());}catch(Exception ignored){}
  }
  String infer(JSONObject p)throws Exception{
   if(!model().isFile()||model().length()<1000000)return new JSONObject().put("text","Nessun modello GGUF sul telefono. Apri Impostazioni, seleziona GGUF su Android e importa un modello ChatML compatibile.").toString();
@@ -264,6 +283,12 @@ public class Main extends android.app.Activity {
       }
      }
      if(op.equals("stop")){stopVoice();localSpeech.resume();}
+     if(op.equals("skillFile")){
+      localSpeech.pause();
+      Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE);
+      picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/plain","text/csv","text/markdown","application/json","text/x-markdown"});
+      startActivityForResult(picker,23);
+     }
      if(op.equals("import"))startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),21);
     }catch(Exception e){event("info","Funzione non disponibile sul dispositivo.");}
    });

@@ -12,8 +12,9 @@ Copy-Item LICENSE,NOTICE,"$Web\lib\net462\Microsoft.Web.WebView2.Core.dll","$Web
 Copy-Item "$Web\LICENSE.txt" "$win\WebView2-LICENSE.txt"
 Copy-Item "$Web\NOTICE.txt" "$win\WebView2-NOTICE.txt"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:windows/neurotron.ico /platform:x64 /resource:index.html,index.html "/out:$win\Neurotron.exe" "/r:$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll" /r:System.Security.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll "/r:$win\Microsoft.Web.WebView2.Core.dll" "/r:$win\Microsoft.Web.WebView2.WinForms.dll" windows\Main.cs
-Copy-Item motore.py,wifi.py,*.cmd,README.md,LLAMA-LICENSE.txt,"$Native\optimized\bin\llama-server.exe" $win
+Copy-Item motore.py,wifi.py,skill_bridge.py,safe_skill_files.py,*.cmd,README.md,LLAMA-LICENSE.txt,"$Native\optimized\bin\llama-server.exe" $win
 New-Item -ItemType Directory "$win\originale","$Out\lib\arm64-v8a" | Out-Null
+Copy-Item skill "$win\skill" -Recurse
 Copy-Item originale/src,originale/pyproject.toml,originale/uv.lock,originale/README.md "$win\originale" -Recurse
 
 $cc="$Sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android26-clang++.cmd"
