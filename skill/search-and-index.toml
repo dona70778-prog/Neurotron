@@ -1,0 +1,15 @@
+[skill]
+name = "search-and-index"
+description = "Ricerca nomi di documenti e indicizza i nomi dopo consenso"
+version = "0.1.2"
+author = "openjarvis, adattata per Neurotron"
+
+[[skill.steps]]
+tool_name = "file_ops"
+arguments_template = '{"operation": "search", "directory": "{directory}", "query": "{query}"}'
+output_key = "found_files"
+
+[[skill.steps]]
+tool_name = "memory_index"
+arguments_template = '{"path": "{directory}"}'
+output_key = "index_result"

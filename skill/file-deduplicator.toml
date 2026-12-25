@@ -1,0 +1,10 @@
+[skill]
+name = "file-deduplicator"
+description = "Individua duplicati esatti tramite SHA-256; nessun file cancellato"
+version = "0.1.2"
+author = "openjarvis, adattata per Neurotron"
+
+[[skill.steps]]
+tool_name = "file_ops"
+arguments_template = '{"operation": "dedupe", "directory": "{directory}"}'
+output_key = "report"

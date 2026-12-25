@@ -373,7 +373,9 @@ const commands=[
  if(!m)return
  const a=+m[1],b=+m[3],v=({'+':a+b,'-':a-b,'*':a*b,x:a*b,'/':a/b})[m[2].toLowerCase()]
  return Number.isFinite(v)?v.toLocaleString('it-IT',{maximumSignificantDigits:14}):'Operazione non definita.'
- }]
+ },
+ t=>/^(?:skill|skills|elenco skill|quali skill)\??$/i.test(t)&&("Le 20 skill integrate: backup-files, code-lint, code-test-gen, compare-docs, daily-digest, data-analyze, dependency-audit, email-draft, file-deduplicator, file-organizer, knowledge-extract, meeting-notes, pdf-summarize, search-and-index, security-scan, todo-from-notes, topic-research, translate-doc, web-summarize, calendar-prep. Scrivi «skill nome» per eseguirne una, ad esempio «skill topic-research topic intelligenza artificiale».")
+]
 // Protocollo adattato da OpenUltron, frontend/src/lib/sse.ts, Apache 2.0
 function decode(raw){
  if(raw==='HTTP 403')return 'Accesso negato. Verifica il codice o la chiave.'
@@ -722,7 +724,7 @@ function dashboard(){
   el('date').textContent=d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
   el('uptime').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60)
   el('engine').textContent=mode.selectedOptions[0].textContent
-  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',free:'OpenRouter gratuito',groq:'Groq GPT-OSS 20B',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.9'
+  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',free:'OpenRouter gratuito',groq:'Groq GPT-OSS 20B',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.10'
   el('memory').classList.toggle('active',el('share').checked)
   el('state').textContent=speaking?'In lettura':send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
   el('used').textContent=notes?notes.length+' / 500':'—'

@@ -1,0 +1,10 @@
+[skill]
+name = "file-organizer"
+description = "Anteprima di organizzazione per categorie; nessun file spostato"
+version = "0.1.2"
+author = "openjarvis, adattata per Neurotron"
+
+[[skill.steps]]
+tool_name = "file_ops"
+arguments_template = '{"operation": "organize", "directory": "{directory}"}'
+output_key = "report"

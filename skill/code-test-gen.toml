@@ -1,0 +1,25 @@
+[skill]
+name = "code-test-gen"
+description = "Legge un file sorgente e genera test unitari per le sue funzioni e classi"
+version = "0.1.1"
+author = "openjarvis, adattata per Windows da Neurotron"
+
+[[skill.steps]]
+tool_name = "file_read"
+arguments_template = '{"path": "{file_path}"}'
+output_key = "source_code"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Identifica tutte le funzioni, classi e metodi nel codice sorgente. Determina input, output e casi limite: {source_code}"}'
+output_key = "analysis"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Scrivi test unitari in stile pytest per il codice analizzato: {analysis}"}'
+output_key = "generated_tests"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Rivedi i test generati per completezza e correttezza. Suggerisci casi aggiuntivi se necessario: {generated_tests}"}'
+output_key = "review"

@@ -20,7 +20,7 @@ drive=threading.Lock()
 pilot_context=threading.local()
 pilot_grant=None
 PILOT_IDLE=600
-brain._GUARD_OUTRO+=" Rispondi in italiano. Ti chiami Neurotron."
+brain._GUARD_OUTRO+=" Rispondi in italiano. Ti chiami Neurotron. Lo strumento «skill» avvia le procedure predefinite integrate."
 pilot_mode.PROMPT+=" Mantieni i nomi dei comandi in inglese. Scrivi in italiano tutte le risposte e i riepiloghi."
 
 # llama.cpp b5401 accetta gli strumenti soltanto senza streaming.
@@ -122,6 +122,44 @@ def merge(old, incoming):
     if len(out)>5000 or sum("text" in r for r in out.values())>500:
         raise ValueError()
     return out
+
+import skill_bridge
+
+def _mem_search(query):
+    q=str(query).casefold()
+    with lock:
+        rows=[str(r["text"])[:200] for r in records.values() if "text" in r and q in str(r["text"]).casefold()]
+    return rows[:12]
+
+def _mem_store(text):
+    ident=secrets.token_hex(6)
+    with lock:
+        if len(records)>=5000 or sum("text" in r for r in records.values())>=500:raise ValueError("Archivio pieno.")
+        records[ident]={"date":int(time.time()*1000),"id":ident,"text":str(text)[:1400]}
+    return "Ricordo salvato."
+
+def _mem_index(path):
+    import safe_skill_files
+    target=safe_skill_files.checked_path(path,True)
+    files=safe_skill_files.collect(target)
+    added=0
+    with lock:
+        remaining=min(100,max(0,500-sum("text" in r for r in records.values())),max(0,5000-len(records)))
+        for f in files[:remaining]:
+            ident=secrets.token_hex(6)
+            records[ident]={"date":int(time.time()*1000),"id":ident,"text":str(f)[:200]}
+            added+=1
+    return f"Indicizzati {added} nomi di file da {target}; nessun contenuto copiato."
+
+skill_bridge.connect(search=_mem_search,store=_mem_store,index=_mem_index)
+original_tools=brain._tools
+brain._tools=lambda own_browser=True: original_tools(own_browser)+[skill_bridge.schema()]
+original_run_raw=brain._run_tool_raw
+def _run_skill_raw(conv,name,args,said=""):
+    if name=="skill":
+        return skill_bridge.run(args)
+    return original_run_raw(conv,name,args,said)
+brain._run_tool_raw=_run_skill_raw
 
 @app.middleware("http")
 async def protect(req, call_next):

@@ -1,4 +1,4 @@
-# Neurotron · 0.4.8 candidato privato
+# Neurotron · 0.4.10
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -72,5 +72,11 @@ Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ult
 
 Motore [llama.cpp b5401](https://github.com/ggml-org/llama.cpp/tree/bc098c3cf0aac93e57e9bda9d95e2456acf88894), data Git 15 maggio 2025. Prova Windows con [Qwen2.5 0.5B Instruct GGUF Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF), data del file non verificata. Questo modello ha sbagliato un calcolo e ha proposto uno scorrimento non richiesto in una prova simulata e non è consigliato per Pilot. Vedi AGENTS.md per le verifiche e i limiti.
 
-## 0.4.9 (build 13)
-Aggiornamento Android: pulsante Aggiorna nelle impostazioni, verifica release HTTPS del repository Neurotron, confronto versionCode da tag vX.Y.Z+N e apertura dell'APK ufficiale con conferma. Nessuna installazione automatica; Android verifica la firma esistente. Conserva voce/Groq/ascolto della 0.4.8. Anteprima tecnica: l'integrazione delle skill Strata è separata e non compresa in questa candidata. Verifiche reali su telefono ancora necessarie.
+## 0.4.10 (build 14) - Integrazione skill e aggiornamenti GitHub
+Copia separata da 0.4.8/integrazione Strata e aggiunta Aggiorna di Willo 0.4.9. Android mantiene identificatore, firma, Groq Free, voce italiana, riconoscimento locale e ritmi di ascolto. Aggiornamenti: Impostazioni > Aggiorna; il tag e versionCode devono aumentare, APK ufficiale del repository e conferma Android. Non disinstallare la versione precedente.
+- Le 20 skill funzionano nel motore OpenUltron sul PC; sul telefono digitare "skill" per vedere l'elenco, poi utilizzare la modalità Assistente OpenUltron sul PC con il motore collegato. Non sono strumenti autonomi della modalità Groq Free.
+- Il ponte accetta solo parametri JSON strutturati e non esegue PowerShell/code generato. Backup ZIP locale verificato senza sovrascrittura, duplicati in sola lettura (SHA-256), organizzazione come anteprima, ricerca/indicizzazione di soli nomi dopo consenso. Percorsi locali espliciti, esclusi collegamenti, file protetti e raccolte estese.
+- Consenso specifico sul PC prima di leggere file, estrarre PDF, interrogare/salvare memoria, indicizzare, creare backup o inviare query/URL esterni. HTTPS pubblico soltanto, nessun redirect e risposta limitata; nessun invio di email. Il permesso generale Pilot non vale per le skill. Per motore locale irraggiungibile mostra errore, non spaccia un prompt per risultato; modelli/PDF con dipendenze mancanti restano da collaudare.
+- Verificati 20 manifesti, backend con test deterministici, rifiuto, esclusione file protetti, deduplicazione, ZIP, template JSON, URL privati, regressione Groq/lettura/wake/Aggiorna. GGUF reale, prova completa delle skill con modello e Galaxy fisico non eseguiti. La configurazione e gli archivi esistenti non vengono resettati.
+
+- Test Wi-Fi HTTPS non avviato: ambiente engine02 privo della dipendenza cryptography (wifi.py invariato); fusione e controllo autorizzazioni via test_motore superati.

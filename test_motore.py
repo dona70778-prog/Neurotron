@@ -87,6 +87,49 @@ class Prove(unittest.TestCase):
             self.assertIsNone(m.pilot_grant)
         body["pilotId"]="invalido"
         self.assertEqual(self.c.post("/pilot",headers=self.h,json=body).status_code,400)
+ def test_skill(self):
+    import skill_bridge
+    from ultron.core.types import ToolCall
+    manifests=skill_bridge.load_all()
+    self.assertEqual(len(manifests),20)
+    schema=skill_bridge.schema()
+    self.assertEqual(schema["function"]["name"],"skill")
+    self.assertEqual(len(schema["function"]["parameters"]["properties"]["skill_name"]["enum"]),20)
+    skill_bridge.connect(search=lambda q:[],store=lambda t:"ok",index=lambda p:"ok")
+    with patch.object(skill_bridge,"_model",return_value="Bozza fittizia"):
+        out=skill_bridge.run({"skill_name":"email-draft","args":{"context":"prova","intent":"salutare","recipient":"Mario"}})
+    self.assertIn("completata",out)
+    self.assertIn("non trovata",skill_bridge.run({"skill_name":"inesistente"}))
+    with patch.object(skill_bridge,"approve_step",return_value=True):
+        res=skill_bridge.EXECUTOR.execute(ToolCall(id="t",name="memory_store",arguments='{"content":"nota di prova"}'))
+    self.assertTrue(res.success)
+    self.assertIn("ok",res.content)
+ def test_skill_security(self):
+    import skill_bridge as sb, safe_skill_files as sf, json, zipfile
+    self.assertNotIn("shell_exec",sb.EXECUTOR._tools)
+    self.assertIn("file_ops",sb.EXECUTOR._tools)
+    with patch.object(sb,"_model",side_effect=ConnectionError("offline")):
+        self.assertIn("interrotta",sb.run({"skill_name":"email-draft","args":{"context":"a","intent":"b","recipient":"c"}}))
+    rendered=sb.JsonSkillExecutor._render_template('{"path":"{path}"}',{"path":'C:\\test\\a"b.txt'})
+    self.assertEqual(json.loads(rendered)["path"],'C:\\test\\a"b.txt')
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(__file__)) as temp:
+        from pathlib import Path
+        root=Path(temp); src=root/"sorgente"; dest=root/"backup"; src.mkdir();dest.mkdir()
+        (src/"a.txt").write_text("uguale");(src/"b.txt").write_text("uguale")
+        (src/".env").write_text("escluso")
+        data={"skill_name":"backup-files","args":{"source":str(src),"destination":str(dest)}}
+        with patch.object(sb,"approve_step",return_value=False):
+            self.assertIn("interrotta",sb.run(data));self.assertFalse(list(dest.glob("*.zip")))
+        with patch.object(sb,"approve_step",return_value=True):
+            self.assertIn("completata",sb.run(data))
+            result=list(dest.glob("*.zip"));self.assertEqual(len(result),1)
+            with zipfile.ZipFile(result[0]) as z:self.assertEqual(sorted(z.namelist()),["a.txt","b.txt"])
+            self.assertIn("Gruppi duplicati: 1",sb.run({"skill_name":"file-deduplicator","args":{"directory":str(src)}}))
+            self.assertIn("nessun file spostato",sb.run({"skill_name":"file-organizer","args":{"directory":str(src)}}))
+            self.assertTrue((src/"a.txt").is_file());self.assertTrue((src/"b.txt").is_file())
+    self.assertFalse(sb.public_https("http://127.0.0.1/"))
+    self.assertFalse(sb.public_https("https://127.0.0.1/"))
+    self.assertFalse(sb.public_https("https://user:pass@example.org/"))
  def test_locale(self):
     if not m.os.getenv("GGUF_TEST"): self.skipTest("Imposta GGUF_TEST e LLAMA_TEST")
     proc=subprocess.Popen([m.os.environ["LLAMA_TEST"],"-m",m.os.environ["GGUF_TEST"],"--host","127.0.0.1","--port","18081","--alias","neurotron","-c","16384","-t","4","-tb","4","--jinja","--no-webui"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
