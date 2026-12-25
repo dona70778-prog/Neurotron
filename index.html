@@ -141,26 +141,50 @@ body:has(details[open]) header,body:has(details[open]) .stage,body:has(details[o
 <p>Usa il codice del motore PC nelle impostazioni. Sincronizza sul PC, poi sul telefono e di nuovo sul PC. Sono incluse le eliminazioni.</p>
 <div id="notes"></div></details>
 
-<details id="settings"><summary>Configura l’intelligenza artificiale</summary>
+<details id="settings"><summary>Configura l'intelligenza artificiale</summary>
+<div id="updatePanel" hidden><button type="button" id="checkUpdate">Aggiorna</button><p id="updateStatus" role="status">Cerca aggiornamenti gratuiti su GitHub.</p></div>
 <label>Modalità<br><select id="mode">
 <option value="local">Modello locale sul PC</option>
 <option value="gguf">GGUF su Android</option>
 <option value="assistente">Assistente OpenUltron sul PC</option>
 <option value="pilot">Pilot · controlla il PC</option>
 <option value="api">Server personale</option><option value="phone">Pilot · Android via USB</option>
-<option value="offline">Pilot · Android senza USB</option></select></label>
+<option value="offline">Pilot · Android senza USB</option><option value="free">API gratuita · OpenRouter (Android)</option><option value="groq">Groq · GPT-OSS 20B (Android)</option></select></label>
 <p id="guide">Attiva Neurotron Pilot in Accessibilità su Android 11 o successivo. Autorizza Pilot al primo comando. Per chiudere usa «Termina sessione Pilot». Prova «Apri Calcolatrice». Per azioni più complesse importa un modello GGUF ChatML sul telefono.</p>
 <button id="import">Importa GGUF ChatML</button>
 <div id="pc"><label>Codice temporaneo del motore PC<input type="password" id="token" autocomplete="off"></label>
 <p>Avvia il motore Windows per ottenere il codice. Pilot può leggere lo schermo e agire sul PC. Premi Esc due volte sul PC per fermarlo.</p></div>
+<div id="wakePanel" hidden><label>Ascolto locale (solo app aperta)</label>
+<button id="wakeToggle" type="button">Attiva «Neurotron»</button><button id="wakeDownload" type="button">Scarica italiano offline</button>
+<p id="wakeStatus">Microfono inattivo. L'ascolto termina a schermo spento, quando esci o dopo 5 minuti. L'audio resta nel riconoscitore locale; nessun invio al modello prima della parola di attivazione.</p></div>
 <label>Voce italiana<select id="voices"><option value="">Voce predefinita</option></select></label>
 <button id="preview">Prova voce</button>
 <label>Velocità di lettura<select id="rate"><option value="-2">Lenta</option><option value="-1">Rilassata</option><option value="0" selected>Normale</option><option value="1">Sostenuta</option><option value="2">Rapida</option></select></label>
-<label><input id="read" type="checkbox" style="width:auto"> Leggi ad alta voce le risposte di questa sessione</label>
+<label><input id="read" type="checkbox" style="width:auto"> Leggi ad alta voce le risposte (preferenza salvata)</label>
 <div id="remote"><label>Indirizzo del server, senza /v1<input id="server" placeholder="https://esempio.it" autocomplete="off"></label>
 <label>Modello<input id="model" value="qwen3.5:2b"></label>
 <label>Chiave API facoltativa<input id="key" type="password" autocomplete="off"></label>
 <p>Messaggi e chiave vengono inviati al server indicato. Usa solo servizi fidati. Potrebbero esserci costi. La chat e la chiave restano nell’app fino alla chiusura. Le note rimangono salvate.</p>
+</div><div id="freeConfig" hidden>
+<label>Chiave OpenRouter personale<input id="freeKey" type="password" maxlength="160" autocomplete="off" placeholder="Incolla la chiave"></label>
+<button id="freeSave" type="button">Salva chiave sul telefono</button><button id="freeForget" type="button">Rimuovi chiave</button>
+<p id="freeStatus">Nessuna chiave configurata.</p><button id="freeQuota" type="button">Verifica quota OpenRouter</button><p id="quotaStatus"></p>
+<p>Modelli gratuiti soltanto (50 richieste al giorno con account senza crediti secondo OpenRouter). Richiede Internet. I messaggi di chat sono trasmessi al servizio esterno; i ricordi non sono condivisi. Nessun servizio a pagamento di riserva. Non inserire dati riservati.</p>
+<label><input id="autoDict" type="checkbox" style="width:auto"> Invia automaticamente la dettatura alla chat gratuita (consenso esplicito, solo questa sessione)</label>
+</div><div id="groqConfig" hidden>
+<label>Chiave Groq personale<input id="groqKey" type="password" maxlength="160" autocomplete="off"></label>
+<label><input id="groqFree" type="checkbox" style="width:auto"> Confermo account Groq Free, nessun piano a pagamento. Se cambio piano disattivo questa configurazione.</label>
+<button id="groqSave" type="button">Salva chiave Groq sul telefono</button><button id="groqForget" type="button">Rimuovi chiave Groq</button>
+<p id="groqStatus">Nessuna chiave Groq configurata.</p>
+<p>GPT-OSS 20B, limite gratuito pubblicato di 100 richieste al giorno / 10 al minuto, soggetto alle quote del tuo account. Non attivare pagamenti. Messaggi inviati a Groq; nessun ricordo o strumento condiviso. Evita dati riservati, controlla le impostazioni dati del provider.</p>
+<label><input id="groqAutoDict" type="checkbox" style="width:auto"> Invia automaticamente la dettatura a Groq (solo questa sessione)</label>
+</div><div id="nvTrial" hidden>
+<h3>Collaudo NVIDIA Nemotron Bolt</h3>
+<p>Solo test gratuito per sviluppo, con un messaggio fittizio già preparato. NVIDIA registra input e output. Non invia note, cronologia o testo personale. La chiave viene utilizzata soltanto per questa richiesta e non salvata.</p>
+<label>Chiave NVIDIA API di prova<input id="nvKey" type="password" maxlength="180" autocomplete="off"></label>
+<button id="nvTest" type="button">Prova NVIDIA Bolt (dialogo fittizio)</button>
+<p id="nvResult" role="status">In attesa della prova.</p>
+<button id="nvListen" type="button" disabled>Ascolta risposta di prova</button>
 </div><button id="done">Chiudi impostazioni</button></details>
 <div class="stage">
  <main id="chat" class="glass">
@@ -195,32 +219,51 @@ const el=id=>document.getElementById(id), chat=el('messages'), q=el('q'), send=e
 let lastAnswer='',syncing=false,tombs=[],session=String(Date.now())
 const mode=el('mode'),hub='http://127.0.0.1:18761/'
 const info=t=>el('status').textContent=t
-let speaking=false
+let speaking=false,wakeArmed=false
 function nativeEvent(k,v){
+ if(k==='update'){el('updateStatus').textContent=v;el('checkUpdate').disabled=false;return}
+ if(k==='wake'){
+  const r=JSON.parse(v);wakeArmed=r.armed===true
+  el('wakeToggle').textContent=wakeArmed?'Ferma ascolto Neurotron':'Attiva «Neurotron»'
+  el('wakeStatus').textContent=r.label
+  info(r.label)
+  if(!speaking){const hint=wakeArmed?'Pronuncia Neurotron':'Tocca il nucleo per parlare';document.querySelector('.hint').textContent=hint;el('core').setAttribute('aria-label',hint)}
+  return
+ }
  if(k==='speech'){
   if(v==='word')return
   speaking=v==='start'
   document.body.classList.toggle('speaking',speaking)
   if(speaking)document.body.classList.remove('transcript')
-  const hint=speaking?'Tocca il nucleo per fermare la voce':'Tocca il nucleo per parlare'
+  const hint=speaking?'Tocca il nucleo per fermare la voce':wakeArmed?'Pronuncia Neurotron':'Tocca il nucleo per parlare'
   document.querySelector('.hint').textContent=hint
   el('core').setAttribute('aria-label',hint)
   el('core').title=speaking?'Ferma voce':'Avvia dettatura'
   dispatchEvent(new Event('lettura'))
   return
  }
- if(k==='voices'){
-  const s=el('voices'),list=JSON.parse(v),prev=s.value
-  s.replaceChildren(new Option(list.length?'Voce predefinita':'Installa una voce italiana',''),...list.map(name=>new Option(name,name)))
-  if(list.includes(prev))s.value=prev
+ if(k==='quota'){el('quotaStatus').textContent=v;el('freeQuota').disabled=false;return}
+ if(k==='nvidia'){
+  el('nvTest').disabled=false
+  try{const r=JSON.parse(v);nvAnswer=r.ok&&typeof r.text==='string'?r.text:'';el('nvResult').textContent=r.ok?'Risposta in '+(r.ms/1000).toFixed(2)+' s: '+nvAnswer:r.error;el('nvListen').disabled=!nvAnswer}
+  catch{nvAnswer='';el('nvResult').textContent='Risposta di prova non valida.';el('nvListen').disabled=true}
   return
  }
- if(k==='dict'){if(!send.disabled){q.value=v;q.focus();info('Controlla il testo prima di inviare.')}}else info(v)}
+ if(k==='voices'){
+  const s=el('voices'),prefs=JSON.parse(v),list=prefs.names
+  if(!Array.isArray(list))return
+  s.replaceChildren(new Option(list.length?'Voce predefinita':'Installa una voce italiana',''),...list.map(name=>new Option(name,name)))
+  s.value=list.includes(prefs.chosen)?prefs.chosen:''
+  el('rate').value=String(Number.isInteger(prefs.rate)&&prefs.rate>=-2&&prefs.rate<=2?prefs.rate:0)
+  el('read').checked=prefs.read===true
+  return
+ }
+ if(k==='dict'){if(!send.disabled){q.value=v;if(!wakeArmed)q.focus();if((mode.value==='free'&&freeReady&&el('autoDict').checked)||(mode.value==='groq'&&groqReady&&el('groqAutoDict').checked))submit(v.trim());else info('Controlla il testo prima di inviare.')}}else info(v)}
 function action(op,text=''){
  if(window.Android)Android.action(op,text)
  else window.chrome.webview.postMessage('voice:'+op+(text?':'+text:''))
 }
-mode.options[6].disabled=mode.options[5].disabled=mode.options[1].disabled=!window.Android
+mode.options[8].disabled=mode.options[7].disabled=mode.options[6].disabled=mode.options[5].disabled=mode.options[1].disabled=!window.Android
 // Il codice della sessione rimane solo in memoria e non fa parte dei messaggi.
 let pilotId='',pilotMode='',pilotKey='',pendingPilot='',pilotTimer
 function endPilot(){
@@ -243,11 +286,58 @@ mode.onchange=()=>{
  el('remote').hidden=mode.value!=='api'
  el('guide').hidden=mode.value!=='offline'
  el('import').hidden=!localPhone
- el('pc').hidden=localPhone||mode.value==='api'
- el('share').disabled=['phone','offline'].includes(mode.value)
+ el('pc').hidden=localPhone||['api','free','groq'].includes(mode.value)
+ el('freeConfig').hidden=mode.value!=='free'
+ el('groqConfig').hidden=mode.value!=='groq'
+ if(mode.value!=='groq')el('groqAutoDict').checked=false
+ if(mode.value!=='free')el('autoDict').checked=false
+ el('share').disabled=['phone','offline','free','groq'].includes(mode.value)
  if(el('share').disabled)el('share').checked=false
 }
+let nvAnswer=''
+el('nvTrial').hidden=!window.Android
+el('nvTest').onclick=()=>{
+ const key=el('nvKey').value.trim()
+ if(!key){el('nvResult').textContent='Inserisci la chiave di prova NVIDIA.';return}
+ if(!window.Android?.nvidiaTrial?.(key)){el('nvResult').textContent='Chiave non valida oppure prova già in corso.';return}
+ el('nvKey').value='';nvAnswer='';el('nvListen').disabled=el('nvTest').disabled=true;el('nvResult').textContent='Prova in corso: solo dialogo fittizio.'
+}
+el('nvListen').onclick=()=>{if(nvAnswer){settings.open=false;say(nvAnswer)}}
+el('freeQuota').onclick=()=>{
+ if(!window.Android?.checkFreeQuota?.()){el('quotaStatus').textContent='Chiave mancante o controllo già in corso.';return}
+ el('freeQuota').disabled=true;el('quotaStatus').textContent='Verifico il contatore senza inviare domande.'
+}
+let freeReady=!!window.Android?.freeConfigured?.()
+function updateFree(){el('freeStatus').textContent=freeReady?'Chiave salvata sul dispositivo.':'Nessuna chiave configurata.'}
+el('freeSave').onclick=()=>{
+ const key=el('freeKey').value.trim()
+ if(!key||!window.Android?.saveFreeKey?.(key)){info('Chiave non valida o salvataggio non riuscito.');return}
+ el('freeKey').value='';freeReady=true;historyIA=[];dest='';updateFree();info('Chiave salvata. Prova la conversazione.')
+}
+el('freeForget').onclick=()=>{
+ if(!window.Android?.clearFreeKey?.()){info('Impossibile rimuovere la chiave.');return}
+ freeReady=false;el('autoDict').checked=false;el('freeKey').value='';historyIA=[];dest='';updateFree()
+}
+let groqReady=!!window.Android?.groqConfigured?.()
+function updateGroq(){el('groqStatus').textContent=groqReady?'Chiave Groq salvata sul dispositivo.':'Nessuna chiave Groq configurata.'}
+el('groqSave').onclick=()=>{
+ const key=el('groqKey').value.trim()
+ if(!el('groqFree').checked){info('Conferma prima che l’account Groq sia Free.');return}
+ if(!key||!window.Android?.saveGroqKey?.(key,true)){info('Chiave Groq non valida o salvataggio non riuscito.');return}
+ el('groqKey').value='';groqReady=true;historyIA=[];dest='';updateGroq();info('Chiave salvata. Prova la conversazione.')
+}
+el('groqForget').onclick=()=>{
+ if(!window.Android?.clearGroqKey?.()){info('Impossibile rimuovere la chiave Groq.');return}
+ groqReady=false;el('groqAutoDict').checked=false;el('groqFree').checked=false;el('groqKey').value='';historyIA=[];dest='';updateGroq()
+}
+if(groqReady)mode.value='groq'
+else if(freeReady)mode.value='free'
+updateGroq()
+updateFree()
 mode.onchange()
+el('wakePanel').hidden=!window.Android
+el('wakeToggle').onclick=()=>{settings.open=false;action('wakeToggle')}
+el('wakeDownload').onclick=()=>action('wakeDownload')
 el('import').onclick=()=>action('import')
 el('dict').onclick=()=>{if(!send.disabled){action('stop');info('Dettatura italiana…');action('dict')}}
 function say(text){
@@ -262,6 +352,7 @@ el('voices').onchange=()=>action('choose',el('voices').value)
 el('preview').onclick=()=>{settings.open=false;say('Ciao, sono Neurotron. Proviamo un promemoria per le 10:15. Puoi scegliere la voce italiana e regolare la velocità di lettura.')}
 el('speak').onclick=()=>lastAnswer?say(lastAnswer):info('Nessuna risposta da leggere.')
 el('rate').onchange=()=>action('rate',el('rate').value)
+el('read').onchange=()=>action('read',el('read').checked?'true':'false')
 el('stop').onclick=()=>action('stop')
 let historyIA=[], dest=''
 function bubble(t,me=false){
@@ -286,6 +377,11 @@ const commands=[
 // Protocollo adattato da OpenUltron, frontend/src/lib/sse.ts, Apache 2.0
 function decode(raw){
  if(raw==='HTTP 403')return 'Accesso negato. Verifica il codice o la chiave.'
+ if(raw.startsWith('HTTP 400 Groq'))return raw.replace('HTTP 400 Groq','Groq: richiesta non valida')
+ if(raw==='HTTP 401')return 'Chiave API non valida. Verifica le impostazioni.'
+ if(raw==='HTTP 402')return 'Credito richiesto: nessun modello a pagamento attivato.'
+ if(raw==='HTTP 429')return 'Limite gratuito raggiunto. Riprova più tardi; nessun costo attivato.'
+ if(raw==='HTTP 404')return 'Modello gratuito non disponibile in questo momento.'
  if(raw==='HTTP 409')return 'Motore occupato. Riprova tra poco.'
  if(raw.startsWith('HTTP '))return 'Il server ha risposto con errore '+raw.slice(5,8)+'. Controlla indirizzo, modello e chiave.'
  if(raw.trimStart().startsWith('{')){const obj=JSON.parse(raw);if(obj.text)return obj.text}
@@ -321,6 +417,7 @@ function receive(raw){
  q.value=''
  send.disabled=q.disabled=el('reset').disabled=false
  el('status').textContent='Pronto'
+ if(window.Android)action('wakeReady')
 }
 let notes=null,busy=false,privateTurn=false
 function rank(list,t){
@@ -443,6 +540,7 @@ document.addEventListener('visibilitychange',()=>{
  autoSync()
 })
 function dispatch(payload){
+ if(window.Android)action('wakePause')
  send.disabled=q.disabled=el('reset').disabled=true
  try{if(window.Android)Android.request(payload);else window.chrome.webview.postMessage(payload)}catch{receive('')}
 }
@@ -457,19 +555,21 @@ el('sync').onclick=()=>{
 function submit(t){
  if(send.disabled||!t)return
  if(/^ricorda:/i.test(t)){if(remember(t.slice(8).trim())){q.value='';el('brain').open=true}return}
- for(const cmd of commands){const out=cmd(t);if(out){bubble(t,true);bubble(out);q.value='';return}}
+ for(const cmd of commands){const out=cmd(t);if(out){bubble(t,true);bubble(out);q.value='';if(window.Android)action('wakeReady');return}}
  const route=mode.value
  if(['offline','phone'].includes(route)){
   if(t.length>500){info('Riduci il comando Pilot a 500 caratteri.');return}
  }
- const base=route==='offline'?'offline':route==='phone'?'phone':route==='gguf'?'gguf':route!=='api'?hub+route:el('server').value.trim().replace(/\/+$/,''), model=el('model').value.trim()
+ const base=route==='groq'?'groq':route==='free'?'free':route==='offline'?'offline':route==='phone'?'phone':route==='gguf'?'gguf':route!=='api'?hub+route:el('server').value.trim().replace(/\/+$/,''), model=el('model').value.trim()
  if(route==='api'&&(!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w.-]+)*$/i.test(base)&&!(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)&&window.chrome?.webview)||!model)){
  settings.open=true;el('status').textContent='Inserisci un server HTTPS e un modello.';return}
- if(!['gguf','api','offline'].includes(route)&&!el('token').value.trim()){settings.open=true;info('Inserisci il codice temporaneo del PC.');return}
+ if(route==='free'&&(!window.Android||!freeReady)){settings.open=true;info('Salva prima una chiave OpenRouter gratuita.');return}
+ if(route==='groq'&&(!window.Android||!groqReady)){settings.open=true;info('Salva prima una chiave Groq dell’account gratuito.');return}
+ if(!['gguf','api','offline','free','groq'].includes(route)&&!el('token').value.trim()){settings.open=true;info('Inserisci il codice temporaneo del PC.');return}
  if(route==='assistente'&&!confirm('Autorizzare OpenUltron a usare strumenti sul PC per questa richiesta? Potrebbe contattare servizi esterni.'))return
  if(dest!==base+':'+model){historyIA=[];dest=base+':'+model}
  const phone=['phone','offline'].includes(route)
- const selected=!phone&&el('share').checked?rank(notes||[],t):[]
+ const selected=!phone&&!['free','groq'].includes(route)&&el('share').checked?rank(notes||[],t):[]
  if(selected.length&&!confirm('Inviare al server '+base+' questi ricordi?\n\n'+selected.join('\n\n')))return
  el('share').checked=false
  privateTurn=phone||selected.length>0
@@ -484,11 +584,13 @@ function submit(t){
   clearTimeout(pilotTimer)
   el('endPilot').disabled=true
  }
- const payload=JSON.stringify({url:route==='api'?base+'/v1/chat/completions':base,key:route==='offline'?'':route==='api'?el('key').value.trim():el('token').value.trim(),body:JSON.stringify({session,model,...(pilot?{pilotId}:{}),stream:true,messages:[{role:'system',content:'Sei Neurotron. Rispondi in italiano.'},...(phone?[]:historyIA.slice(-12)),...context,{role:'user',content:t}]})})
+ const payload=JSON.stringify({url:route==='api'?base+'/v1/chat/completions':base,key:['offline','free','groq'].includes(route)?'':route==='api'?el('key').value.trim():el('token').value.trim(),body:JSON.stringify({session,model:route==='groq'?'openai/gpt-oss-20b':route==='free'?'openrouter/free':model,...(pilot?{pilotId}:{}),stream:!['free','groq'].includes(route),messages:[{role:'system',content:'Sei Neurotron. Rispondi in italiano.'},...(phone?[]:historyIA.slice(-12)),...context,{role:'user',content:t}]})})
  bubble(t,true);settings.open=false;info('Attendo la risposta…');dispatch(payload)
 }
 q.form.onsubmit=e=>{e.preventDefault();submit(q.value.trim())}
 document.querySelectorAll('#suggestions button:not(#quickPilot)').forEach(b=>b.onclick=()=>submit(b.textContent))
+el('updatePanel').hidden=!window.Android
+el('checkUpdate').onclick=()=>{if(!window.Android)return;el('checkUpdate').disabled=true;el('updateStatus').textContent='Verifico GitHub…';action('checkUpdate')}
 el('done').onclick=()=>settings.open=false
 el('reset').onclick=()=>{endPilot();document.body?.classList.remove('conversation','transcript','hasAnswer');action('stop');lastAnswer='';session=String(Date.now());historyIA=[];el('share').checked=false;chat.querySelectorAll('article').forEach(a=>a.remove());el('intro').hidden=false;q.value='';el('status').textContent='Pronto'}
 
@@ -620,7 +722,7 @@ function dashboard(){
   el('date').textContent=d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
   el('uptime').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60)
   el('engine').textContent=mode.selectedOptions[0].textContent
-  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.3'
+  el('platform').textContent=innerWidth<=850?({offline:'Pilot locale',phone:'Pilot via USB',pilot:'Pilot PC',gguf:'GGUF Android',api:'Server personale',free:'OpenRouter gratuito',groq:'Groq GPT-OSS 20B',local:'Modello PC',assistente:'OpenUltron'})[mode.value]:(window.Android?'Android':'Windows')+' · v0.4.9'
   el('memory').classList.toggle('active',el('share').checked)
   el('state').textContent=speaking?'In lettura':send.disabled?'Elaborazione':el('status').textContent==='Dettatura italiana…'?'In ascolto':'In attesa'
   el('used').textContent=notes?notes.length+' / 500':'—'

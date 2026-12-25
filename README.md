@@ -1,4 +1,4 @@
-# Neurotron · 0.4.3 in anteprima
+# Neurotron · 0.4.8 candidato privato
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -59,7 +59,7 @@ In **Second Brain** premi **Sincronizza via USB** sul PC, poi sul telefono e anc
 
 ## Voce e Pilot
 
-Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi scegliere una voce italiana installata, ascoltare un esempio con **Prova voce**, regolare la velocità e attivare la lettura automatica per la sessione. La lettura delle risposte omette i blocchi di codice e gli indirizzi web. Ferma voce e Nuova chat interrompono la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
+Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ultima risposta. Nelle impostazioni puoi scegliere una voce italiana installata, ascoltare un esempio con **Prova voce**, regolare la velocità e attivare la lettura automatica. Voce, velocità e lettura automatica sono preferenze locali salvate; la lettura può essere disattivata in qualsiasi momento. La lettura delle risposte omette i blocchi di codice e gli indirizzi web. Ferma voce e Nuova chat interrompono la coda. Servono un microfono e le funzioni vocali italiane installate nel sistema. Il riconoscitore Android può usare la rete.
 
 - **Pilot · controlla il PC** usa OpenUltron per leggere i controlli e agire su Windows. Il consenso vale per le azioni ordinarie della sessione. Sorveglia ogni gesto. Gli strumenti esterni a Pilot mantengono le proprie conferme. Premi Esc due volte per interrompere.
 - **Pilot · Android senza USB** richiede Android 11 o successivo. Abilita Neurotron Pilot in Accessibilità. Seleziona questa modalità nelle impostazioni e prova «Apri la Calcolatrice» usando il nome esatto dell’app installata. Autorizza la sessione alla prima richiesta. Questa scorciatoia funziona senza modello. Per le azioni successive importa un GGUF ChatML sul telefono. Il modello elabora il testo dello schermo sul dispositivo e riceve solo il comando corrente, fino a 500 caratteri. Le app aperte possono usare Internet. Controlla ogni passaggio. Per interrompere premi STOP o due volte Volume giù. Disattiva il servizio dopo l’uso.
@@ -71,3 +71,6 @@ Usa la dettatura italiana, controlla il testo e invialo. Leggi riproduce l’ult
 [OpenUltron d492fb9](https://github.com/codeWithNitish01/OpenUltron/tree/d492fb980e44c7df794d026116f9314883711cb0), data Git 25 dicembre 2026. La cartella originale conserva i sorgenti anche in inglese, LICENSE e NOTICE. Neurotron adatta il protocollo di frontend/src/lib/sse.ts in una nuova interfaccia comune con due contenitori nativi. Il motore usa ultron_brain e pilot_mode. Il servizio Android deriva da PilotService e PilotRules. Non tutte le funzionalità originali sono portate. Restano fuori l’attivazione vocale continua e la fotocamera. Alcuni messaggi interni possono essere in inglese.
 
 Motore [llama.cpp b5401](https://github.com/ggml-org/llama.cpp/tree/bc098c3cf0aac93e57e9bda9d95e2456acf88894), data Git 15 maggio 2025. Prova Windows con [Qwen2.5 0.5B Instruct GGUF Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF), data del file non verificata. Questo modello ha sbagliato un calcolo e ha proposto uno scorrimento non richiesto in una prova simulata e non è consigliato per Pilot. Vedi AGENTS.md per le verifiche e i limiti.
+
+## 0.4.9 (build 13)
+Aggiornamento Android: pulsante Aggiorna nelle impostazioni, verifica release HTTPS del repository Neurotron, confronto versionCode da tag vX.Y.Z+N e apertura dell'APK ufficiale con conferma. Nessuna installazione automatica; Android verifica la firma esistente. Conserva voce/Groq/ascolto della 0.4.8. Anteprima tecnica: l'integrazione delle skill Strata è separata e non compresa in questa candidata. Verifiche reali su telefono ancora necessarie.

@@ -80,7 +80,7 @@ final class Memory {
     }},null);
     ((HttpsURLConnection)c).setSSLSocketFactory(tls.getSocketFactory());
    }
-   c.setConnectTimeout(wifi?4000:15000);c.setReadTimeout(wifi?6000:360000);
+   c.setConnectTimeout(wifi?4000:15000);c.setReadTimeout(wifi?6000:(url.toString().equals("https://openrouter.ai/api/v1/chat/completions")||url.toString().equals("https://integrate.api.nvidia.com/v1/chat/completions"))?45000:360000);
    c.setInstanceFollowRedirects(false);
    c.setDoOutput(true);c.setRequestMethod("POST");
    c.setRequestProperty("Content-Type","application/json");

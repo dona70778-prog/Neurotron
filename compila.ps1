@@ -24,7 +24,7 @@ Copy-Item originale/android/CREDITS.md,LLAMA-LICENSE.txt,LICENSE,NOTICE "$Out\as
 $kl=(Get-Item "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.3.1-bin\*\gradle-9.3.1\lib" | Select-Object -First 1).FullName
 $std="$kl\kotlin-stdlib-2.2.21.jar"
 java -cp "$kl\*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 1.8 -classpath "$jar;$std" -d "$Out\classes" android/PilotRules.kt android/PilotService.kt
-javac -encoding UTF-8 --release 8 -classpath "$jar;$std;$Out\classes" -d "$Out\classes" android/Main.java android/Memory.java android/Background.java
+javac -encoding UTF-8 --release 8 -classpath "$jar;$std;$Out\classes" -d "$Out\classes" android/Main.java android/Memory.java android/Background.java android/LocalSpeech.java android/WakePhrase.java android/UpdateRelease.java
 jar cf "$Out\app.jar" -C "$Out\classes" .
 & "$bt\d8.bat" --lib $jar --min-api 26 --output $Out "$Out\app.jar" $std
 jar uf "$Out\base.apk" -C $Out classes.dex -C $Out lib

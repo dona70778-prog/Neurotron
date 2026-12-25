@@ -41,7 +41,7 @@ console.log('Quattro prove di lettura italiana superate')
 console.log("Quattordici verifiche superate")
 
 // Avvio completo della pagina con ponte Android simulato.
-const controls={},get=id=>controls[id]??={value:'',options:Array.from({length:7},()=>({})),form:{},replaceChildren(){},append(){},focus(){}}
+const controls={},get=id=>controls[id]??={value:'',options:Array.from({length:9},()=>({})),form:{},replaceChildren(){},append(){},focus(){}}
 const doc={hidden:false,getElementById:get,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(k,f){this[k]=f}}
 let enabled=false,request,visibleData='[]',permit=false
 const Android={action(){},paired:()=>true,enabled:()=>enabled,lastSync:()=>0,background:on=>{enabled=on;return true},
@@ -130,3 +130,99 @@ assert.equal(active,false)
 assert.match(hint.textContent,/nucleo/)
 assert.equal(refreshes,2)
 console.log('Avvio, avanzamento e fine della lettura verificati')
+const selects={}
+const fakeEl=id=>selects[id]??={value:'',checked:false,replaceChildren(...opts){this.options=opts}}
+const voicesEvent=new Function('document','el','dispatchEvent','Event','Option',code.slice(code.indexOf('let speaking='),code.indexOf('function action('))+';return nativeEvent')({},fakeEl,()=>{},class{},class{constructor(label,value){this.label=label;this.value=value}})
+voicesEvent('voices',JSON.stringify({names:[],chosen:'it-voce-b',rate:2,read:true}))
+assert.equal(fakeEl('voices').value,'')
+assert.equal(fakeEl('rate').value,'2')
+assert.equal(fakeEl('read').checked,true)
+voicesEvent('voices',JSON.stringify({names:['it-voce-a','it-voce-b'],chosen:'it-voce-b',rate:2,read:true}))
+assert.equal(fakeEl('voices').value,'it-voce-b')
+voicesEvent('voices',JSON.stringify({names:['it-voce-a'],chosen:'it-voce-b',rate:-2,read:false}))
+assert.equal(fakeEl('voices').value,'')
+assert.equal(fakeEl('rate').value,'-2')
+assert.equal(fakeEl('read').checked,false)
+voicesEvent('voices',JSON.stringify({names:['it-voce-a'],chosen:'it-voce-a',rate:99,read:false}))
+assert.equal(fakeEl('rate').value,'0')
+console.log('Ripristino preferenze, inizializzazione ritardata, voce assente e rate non valido verificati')
+doc.body=undefined
+Android.saveFreeKey=key=>key==='CHIAVE-FITTIZIA'
+Android.clearFreeKey=()=>true
+request=undefined
+get('mode').value='free';get('mode').onchange()
+get('q').value='Ciao Neurotron';sendMessage()
+assert.equal(request,undefined)
+get('freeKey').value='CHIAVE-FITTIZIA';get('freeSave').onclick()
+assert.equal(get('freeKey').value,'')
+assert.equal(get('share').disabled,true)
+get('share').checked=true
+get('q').value='Ciao Neurotron';sendMessage()
+assert.equal(request.url,'free')
+assert.equal(request.key,'')
+const freePacket=JSON.parse(request.body)
+assert.equal(freePacket.model,'openrouter/free')
+assert.equal(freePacket.stream,false)
+assert.equal(freePacket.messages.length,2)
+assert.equal(freePacket.messages.at(-1).content,'Ciao Neurotron')
+assert.equal(request.body.includes('CHIAVE-FITTIZIA'),false)
+bridge.receive('{"choices":[{"message":{"content":"Ciao Dona!"}}]}')
+get('autoDict').checked=true
+bridge.nativeEvent('dict','Come stai oggi?')
+assert.equal(JSON.parse(request.body).messages.at(-1).content,'Come stai oggi?')
+bridge.receive('HTTP 429')
+get('freeForget').onclick()
+assert.equal(get('autoDict').checked,false)
+request=undefined
+get('q').value='Altra domanda';sendMessage()
+assert.equal(request,undefined)
+console.log('Chat gratuita, chiave esclusa dal payload JS, ricordi esclusi, invio dettatura esplicito, limite e revoca verificati')
+let trialKey=null
+Android.nvidiaTrial=key=>{trialKey=key;return true}
+Android.checkFreeQuota=()=>true
+get('nvKey').value='CHIAVE-FITTIZIA'
+get('nvTest').onclick()
+assert.equal(trialKey,'CHIAVE-FITTIZIA')
+assert.equal(get('nvKey').value,'')
+assert.equal(get('nvTest').disabled,true)
+bridge.nativeEvent('nvidia',JSON.stringify({ok:true,text:'Che pasticcio! Rifai il caffè.',ms:650}))
+assert.match(get('nvResult').textContent,/0.65 s/)
+assert.equal(get('nvListen').disabled,false)
+bridge.nativeEvent('nvidia',JSON.stringify({ok:false,error:'NVIDIA HTTP 429'}))
+assert.equal(get('nvListen').disabled,true)
+get('freeQuota').onclick()
+assert.equal(get('freeQuota').disabled,true)
+bridge.nativeEvent('quota','Richieste gratuite residue oggi: 49 su 50.')
+assert.equal(get('freeQuota').disabled,false)
+assert.match(get('quotaStatus').textContent,/49 su 50/)
+console.log('Pannello NVIDIA: chiave effimera, risultato separato, tempo, errore e contatore verificati con dati fittizi')
+Android.saveGroqKey=(key,free)=>key==='GROQ-FITTIZIA'&&free===true
+Android.clearGroqKey=()=>true
+request=undefined
+get('mode').value='groq';get('mode').onchange()
+get('groqKey').value='GROQ-FITTIZIA';get('groqFree').checked=false;get('groqSave').onclick()
+assert.match(get('status').textContent,/Conferma prima/)
+get('groqFree').checked=true;get('groqSave').onclick()
+assert.equal(get('groqKey').value,'')
+assert.equal(get('share').disabled,true)
+get('share').checked=true;get('q').value='Test gatto';sendMessage()
+assert.equal(request.url,'groq')
+assert.equal(request.key,'')
+const g=JSON.parse(request.body)
+assert.equal(g.model,'openai/gpt-oss-20b')
+assert.equal(g.stream,false)
+assert.equal(g.messages.length,2)
+assert.equal(request.body.includes('GROQ-FITTIZIA'),false)
+bridge.receive('{"text":"Luna"}')
+get('groqAutoDict').checked=true
+bridge.nativeEvent('dict','Prova numero due')
+assert.equal(JSON.parse(request.body).messages.at(-1).content,'Prova numero due')
+bridge.receive('HTTP 429')
+get('groqForget').onclick()
+assert.equal(get('groqAutoDict').checked,false)
+console.log('Modalità Groq: conferma piano Free, chiave esclusa dal payload JS, ricordi separati e revoca verificati.')
+
+assert.match(code,/el\('checkUpdate'\)\.onclick/)
+assert.match(code,/action\('checkUpdate'\)/)
+assert.match(code,/if\(k==='update'\)/)
+console.log('Pulsante Aggiorna: bridge ed evento di stato presenti.')

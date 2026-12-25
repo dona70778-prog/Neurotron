@@ -30,7 +30,33 @@ class MainWindow:Form {
   Signal("speech","end");
   if(speaker!=null)speaker.SpeakAsyncCancelAll();
  }
- string chosen="";
+ public class VoicePreferences{public string chosen{get;set;}public int rate{get;set;}public bool read{get;set;}}
+ VoicePreferences voicePrefs;
+ string VoicePath(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neurotron","voce.json");}
+ void LoadVoicePrefs(){
+  if(voicePrefs!=null)return;
+  try{voicePrefs=new JavaScriptSerializer().Deserialize<VoicePreferences>(File.ReadAllText(VoicePath()));}catch(Exception){}
+  if(voicePrefs==null)voicePrefs=new VoicePreferences();
+  if(voicePrefs.chosen==null)voicePrefs.chosen="";
+  voicePrefs.rate=Math.Max(-2,Math.Min(2,voicePrefs.rate));
+ }
+ string[] ItalianNames(){
+  return speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it").OrderByDescending(x=>x.VoiceInfo.Culture.Name=="it-IT").Select(x=>x.VoiceInfo.Name).ToArray();
+ }
+ void SendVoicePrefs(){
+  Signal("voices",new JavaScriptSerializer().Serialize(new{names=ItalianNames(),chosen=voicePrefs.chosen,rate=voicePrefs.rate,read=voicePrefs.read}));
+ }
+ void SaveVoicePrefs(VoicePreferences next){
+  try{
+   string path=VoicePath(),temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+   Directory.CreateDirectory(Path.GetDirectoryName(path));
+   File.WriteAllText(temp,new JavaScriptSerializer().Serialize(next),Encoding.UTF8);
+   if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+   voicePrefs=next;
+   speaker.Rate=voicePrefs.rate;
+   SendVoicePrefs();
+  }catch(Exception){SendVoicePrefs();Signal("info","Impossibile salvare le preferenze vocali.");}
+ }
  string seen;
  FileStream LockNotes(string dir){
   for(int n=0;;n++){
@@ -46,22 +72,32 @@ class MainWindow:Form {
  }
  void Voice(string msg){
   try{
+   LoadVoicePrefs();
    if(msg=="voices"){
-    InitSpeaker();
-    var names=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it").OrderByDescending(x=>x.VoiceInfo.Culture.Name=="it-IT").Select(x=>x.VoiceInfo.Name).ToArray();
-    Signal("voices",new JavaScriptSerializer().Serialize(names));return;
+    InitSpeaker();speaker.Rate=voicePrefs.rate;SendVoicePrefs();
+    if(voicePrefs.chosen!=""&&!ItalianNames().Contains(voicePrefs.chosen))Signal("info","Voce salvata non disponibile: uso la voce predefinita.");
+    return;
    }
-   if(msg=="choose"||msg.StartsWith("choose:")){chosen=msg=="choose"?"":msg.Substring(7);return;}
+   if(msg=="choose"||msg.StartsWith("choose:")){
+    InitSpeaker();string chosen=msg=="choose"?"":msg.Substring(7);
+    if(chosen!=""&&!ItalianNames().Contains(chosen)){SendVoicePrefs();Signal("info","Voce non disponibile.");return;}
+    SaveVoicePrefs(new VoicePreferences{chosen=chosen,rate=voicePrefs.rate,read=voicePrefs.read});return;
+   }
    if(msg.StartsWith("rate:")){
-    InitSpeaker();
-    speaker.Rate=int.Parse(msg.Substring(5));return;
+    InitSpeaker();int rate=int.Parse(msg.Substring(5));if(rate<-2||rate>2)return;
+    SaveVoicePrefs(new VoicePreferences{chosen=voicePrefs.chosen,rate=rate,read=voicePrefs.read});return;
+   }
+   if(msg=="read:true"||msg=="read:false"){
+    InitSpeaker();SaveVoicePrefs(new VoicePreferences{chosen=voicePrefs.chosen,rate=voicePrefs.rate,read=msg=="read:true"});return;
    }
    if(msg=="stop"){StopSpeaker();return;}
    if(msg.StartsWith("speak:")){
     InitSpeaker();
     StopSpeaker();
-    var v=speaker.GetInstalledVoices().Where(x=>x.Enabled&&x.VoiceInfo.Culture.TwoLetterISOLanguageName=="it"&&(chosen==""||chosen==x.VoiceInfo.Name)).OrderByDescending(x=>x.VoiceInfo.Culture.Name=="it-IT").First();
-    speaker.SelectVoice(v.VoiceInfo.Name);
+    var names=ItalianNames();
+    if(names.Length==0){Signal("info","Installa una voce italiana nelle impostazioni di Windows.");return;}
+    speaker.SelectVoice(names.Contains(voicePrefs.chosen)?voicePrefs.chosen:names[0]);
+    speaker.Rate=voicePrefs.rate;
     reading=new Prompt(msg.Substring(6));
     speaker.SpeakAsync(reading);return;
    }
