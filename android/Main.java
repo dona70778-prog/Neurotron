@@ -43,9 +43,14 @@ public class Main extends android.app.Activity {
    void signal(String id,String phase){
     runOnUiThread(()->{
      if(isDestroyed()||id==null||!id.startsWith(reading+"/"))return;
-     if("error".equals(phase)){
+     if(id.endsWith("/richiamo")&&("end".equals(phase)||"error".equals(phase))){
+      reading++;ttsBusy=false;
+      event("speech","end");
+      if("error".equals(phase))voiceProblem();
+      localSpeech.afterPrompt();
+     }else if("error".equals(phase)){
       stopVoice();localSpeech.resume();
-      event("info","Lettura interrotta. Verifica la voce italiana.");
+      voiceProblem();
      }else if("end".equals(phase)){
       reading++;ttsBusy=false;localSpeech.resume();
       event("speech","end");
@@ -54,7 +59,7 @@ public class Main extends android.app.Activity {
    }
    public void onStart(String id){signal(id,"start");}
    public void onRangeStart(String id,int start,int end,int frame){signal(id,"word");}
-   public void onDone(String id){if(id!=null&&id.endsWith("/fine"))signal(id,"end");}
+   public void onDone(String id){if(id!=null&&(id.endsWith("/fine")||id.endsWith("/richiamo")))signal(id,"end");}
    public void onStop(String id,boolean interrupted){signal(id,"end");}
    public void onError(String id){signal(id,"error");}
   });
@@ -84,6 +89,28 @@ public class Main extends android.app.Activity {
   catch(org.json.JSONException e){event("info","Impossibile leggere le preferenze vocali.");}
  }
  void voiceSaved(boolean ok){sendVoicePrefs();if(!ok)event("info","Impossibile salvare le preferenze vocali.");}
+ void wakeTone(){
+  try{
+   android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,45);
+   tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100);
+   new android.os.Handler(getMainLooper()).postDelayed(tone::release,180);
+  }catch(RuntimeException ignored){}
+ }
+ void voiceProblem(){
+  event("voiceWarning",ready?"Lettura interrotta. Prova un’altra voce italiana.":"Installa o seleziona una voce italiana offline.");
+ }
+ boolean wakePrompt(boolean test){
+  if(!ready||ttsBusy){voiceProblem();return false;}
+  int id=++reading;
+  ttsBusy=true;
+  try{
+   if(voice.speak(test?"Ti ho sentito.":"Sì, dimmi.",TextToSpeech.QUEUE_FLUSH,null,id+(test?"/fine":"/richiamo"))==TextToSpeech.SUCCESS){
+    event("voiceWarning","");return true;
+   }
+  }catch(RuntimeException ignored){}
+  stopVoice();voiceProblem();
+  return false;
+ }
  void stopVoice(){
   reading++;ttsBusy=false;
   event("speech","end");
@@ -257,12 +284,20 @@ public class Main extends android.app.Activity {
      }
      if(op.equals("dict"))localSpeech.manual();
      if(op.equals("wakeToggle"))localSpeech.toggle();
+     if(op.equals("wakeEnable"))localSpeech.enable(text);
+     if(op.equals("wakeAlias"))localSpeech.saveAlias(text);
+     if(op.equals("wakeDisable"))localSpeech.disable();
+     if(op.equals("wakeInit"))localSpeech.initialize(text);
+     if(op.equals("wakeSuspend"))localSpeech.suspend();
+     if(op.equals("wakeDiagStart"))localSpeech.diagnosticStart();
+     if(op.equals("wakeDiagStop"))localSpeech.diagnosticStop();
      if(op.equals("wakeDownload"))localSpeech.download();
      if(op.equals("wakePause"))localSpeech.pause();
      if(op.equals("wakeReady")&&!ttsBusy)localSpeech.resume();
      if(op.equals("speak")){
-      if(!ready)event("info","Installa una voce italiana nelle impostazioni di Android.");
+      if(!ready)voiceProblem();
       else {
+       event("voiceWarning","");
        localSpeech.pause();stopVoice();ttsBusy=true;
        for(int i=0;i<text.length();){
         int end=Math.min(text.length(),i+3000);
@@ -276,13 +311,13 @@ public class Main extends android.app.Activity {
         String id=reading+"/"+i+(end==text.length()?"/fine":"");
         if(voice.speak(text.substring(i,end),TextToSpeech.QUEUE_ADD,null,id)==TextToSpeech.ERROR){
          stopVoice();localSpeech.resume();
-         event("info","Lettura interrotta. Verifica la voce italiana.");break;
+         voiceProblem();break;
         }
         i=end;
        }
       }
      }
-     if(op.equals("stop")){stopVoice();localSpeech.resume();}
+     if(op.equals("stop")){localSpeech.cancelPrompt();stopVoice();localSpeech.resume();}
      if(op.equals("skillFile")){
       localSpeech.pause();
       Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE);

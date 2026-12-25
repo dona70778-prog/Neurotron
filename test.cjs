@@ -43,8 +43,8 @@ console.log('Quattro prove di lettura italiana superate')
 console.log("Quattordici verifiche superate")
 
 // Avvio completo della pagina con ponte Android simulato.
-const controls={},get=id=>controls[id]??={value:'',options:Array.from({length:9},()=>({})),form:{},replaceChildren(){},append(){},focus(){}}
-const doc={hidden:false,getElementById:get,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(k,f){this[k]=f}}
+const controls={},get=id=>controls[id]??={value:'',options:Array.from({length:9},()=>({})),form:{},replaceChildren(){},append(){},focus(){},setAttribute(){}}
+const doc={hidden:false,getElementById:get,querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({}),addEventListener(k,f){this[k]=f}}
 let enabled=false,request,visibleData='[]',permit=false
 const Android={action(){},paired:()=>true,enabled:()=>enabled,lastSync:()=>0,background:on=>{enabled=on;return true},
  archive:data=>visibleData=data||visibleData,request:raw=>{request=JSON.parse(raw)}}
@@ -273,3 +273,108 @@ for(const name of names){
 }
 assert.equal(bridge.buildMobileSkill('__proto__','abc'),null)
 console.log('16 skill mobili: isolamento, selezione, consenso, blocchi, importazione simulata e limiti verificati.')
+
+// Hands-free Groq: explicit opt-in, dedicated recognized wake event, no autoDict dependency.
+const ops=[]
+delete doc.body
+Android.action=(op,text)=>ops.push([op,text])
+get('mode').value='groq';get('mode').onchange()
+get('groqKey').value='GROQ-FITTIZIA';get('groqFree').checked=true;get('groqSave').onclick()
+request=undefined;ops.length=0;permit=false;get('wakeQuick').onclick()
+assert.ok(!ops.some(([op])=>op==='wakeEnable'))
+permit=true;get('wakeQuick').onclick()
+assert.ok(ops.some(([op])=>op==='wakeEnable'))
+bridge.nativeEvent('wake',JSON.stringify({armed:true,enabled:true,cloud:true,ready:true,label:'Ascolto locale'}))
+get('q').value=''
+get('groqAutoDict').checked=false;get('read').checked=false
+bridge.nativeEvent('wakeCommand','Parola di prova')
+assert.equal(request.url,'groq')
+assert.equal(JSON.parse(request.body).messages.at(-1).content,'Parola di prova')
+bridge.receive('{"text":"Risposta di prova"}')
+assert.ok(ops.some(([op,text])=>op==='speak'&&text==='Risposta di prova'))
+assert.ok(ops.some(([op])=>op==='wakeReady'))
+request=undefined;bridge.nativeEvent('dict','Dettatura manuale')
+assert.equal(request,undefined)
+doc.hidden=true;bridge.nativeEvent('wakeCommand','Non inviare')
+assert.equal(request,undefined);doc.hidden=false
+get('wakeQuick').onclick();assert.ok(ops.some(([op])=>op==='wakeDisable'))
+bridge.nativeEvent('wake',JSON.stringify({armed:false,enabled:false,label:'Disattivato'}))
+bridge.nativeEvent('wakeCommand','Non inviare')
+assert.equal(request,undefined)
+console.log('Attivazione vocale: consenso, auto-invio dedicato, risposta TTS, stop e background verificati con bridge simulato.')
+
+// Diagnostics panel never calls the Groq bridge.
+ops.length=0;request=undefined;permit=false;get('wakeDiagStart').onclick()
+assert.ok(!ops.some(([op])=>op==='wakeDiagStart'))
+permit=true;get('wakeDiagStart').onclick()
+assert.ok(ops.some(([op])=>op==='wakeDiagStart'))
+bridge.nativeEvent('wakeDiag','Microfono pronto: prova locale.')
+assert.match(get('wakeDiagResult').textContent,/prova locale/)
+assert.equal(request,undefined)
+get('wakeDiagStop').onclick();assert.ok(ops.some(([op])=>op==='wakeDiagStop'))
+assert.equal(request,undefined)
+console.log('Pannello diagnostico: consenso e nessun invio al modello verificati.')
+
+get('mode').value='offline';get('mode').onchange()
+assert.equal(get('wakeQuick').hidden,false)
+assert.deepEqual(ops.at(-1),['wakeInit','local'])
+get('wakeQuick').onclick()
+assert.deepEqual(ops.at(-1),['wakeEnable','local'])
+bridge.nativeEvent('wake',JSON.stringify({armed:true,enabled:true,cloud:false,ready:true,label:'Parla'}))
+assert.match(get('wakeQuick').textContent,/In ascolto · Locale/)
+ops.length=0;get('q').value='bozza'
+bridge.nativeEvent('wakeLocal','Che ore sono?')
+assert.ok(ops.find(([op,t])=>op==='speak'&&/^(Sono le|È )/.test(t)))
+assert.equal(get('q').value,'bozza')
+for(const t of ['Apri Calcolatrice','ricorda: prova','skill backup-files','Calcola 3 + 9','che giorno è oggi?','mi senti?']){
+ bridge.nativeEvent('wakeLocal',t)
+ assert.equal(request,undefined)
+}
+assert.ok(ops.find(([op,t])=>op==='speak'&&t==='12'))
+bridge.nativeEvent('wakeCommand','Evento di una richiesta precedente')
+assert.equal(request,undefined)
+get('wakeAlias').value=' Ehi assistente ';get('saveAlias').onclick()
+assert.deepEqual(ops.at(-1),['wakeAlias','Ehi assistente'])
+get('mode').value='groq';get('mode').onchange()
+assert.deepEqual(ops.at(-1),['wakeInit','groq'])
+bridge.nativeEvent('wake',JSON.stringify({armed:true,enabled:true,cloud:true,ready:true,label:'Parla'}))
+bridge.nativeEvent('wakeCommand','Non cancellare la bozza')
+assert.equal(get('q').value,'bozza')
+get('q').value=''
+bridge.nativeEvent('wakeLocal','Prova di un nome alternativo')
+bridge.nativeEvent('wakeCommand','Che ora è.')
+assert.equal(request,undefined)
+ops.length=0;doc.hidden=true
+bridge.nativeEvent('wakeLocal','Che ore sono?')
+assert.ok(!ops.some(([op])=>op==='speak'))
+doc.hidden=false
+console.log('Richiamo senza chiave, isolamento da Pilot e Groq, bozza e risposte locali verificati.')
+ops.length=0
+bridge.nativeEvent('aliasCandidate','Ehi assistente')
+assert.equal(get('useCandidate').hidden,false)
+assert.match(get('useCandidate').textContent,/Ehi assistente/)
+permit=false;get('useCandidate').onclick();assert.deepEqual(ops,[])
+permit=true;get('useCandidate').onclick();assert.deepEqual(ops,[['wakeAlias','Ehi assistente']])
+assert.equal(get('useCandidate').hidden,true)
+bridge.nativeEvent('aliasCandidate','')
+get('useCandidate').onclick();assert.equal(ops.length,1)
+assert.equal(request,undefined)
+console.log('Scelta della pronuncia rilevata solo con conferma esplicita verificata.')
+bridge.nativeEvent('wake',JSON.stringify({armed:true,enabled:true,cloud:true,ready:true,phase:'question',label:'Parla ora.'}))
+assert.match(get('wakeQuick').textContent,/Parla ora · Groq/)
+assert.equal(get('wakeFeedback').textContent,'Parla ora.')
+bridge.nativeEvent('wake',JSON.stringify({armed:true,enabled:true,cloud:true,restricted:true,ready:true,phase:'question',label:'Parla ora.'}))
+assert.match(get('wakeQuick').textContent,/Parla ora · Locale/)
+bridge.nativeEvent('wakeMiss','Ripeti la domanda.')
+assert.equal(get('wakeFeedback').hidden,false)
+for(const t of ['Che  ore  sono ?','Mi dici che ore sono, per favore?','Che ora è adesso…']){
+ ops.length=0;bridge.nativeEvent('wakeCommand',t)
+ assert.equal(get('wakeFeedback').hidden,true)
+ assert.ok(ops.find(([op,s])=>op==='speak'&&/^(Sono le|È )/.test(s)))
+ assert.equal(request,undefined)
+}
+bridge.nativeEvent('voiceWarning','Voce non disponibile')
+assert.equal(get('voiceWarning').hidden,false)
+bridge.nativeEvent('voiceWarning','')
+assert.equal(get('voiceHelp').hidden,true)
+console.log('Passaggio alla domanda, indicazione del consenso e risposte orarie locali verificati.')

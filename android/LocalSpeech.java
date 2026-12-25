@@ -15,29 +15,116 @@ final class LocalSpeech {
  private final Handler h=new Handler(Looper.getMainLooper());
  private SpeechRecognizer rec;
  private boolean foreground,armed,waiting,requesting;
- private int pending,generation,attempts;
+ private int pending,generation,attempts,turn;
  private long endAt;
- private boolean languageChecked;
+ private boolean pageReady;
+ private int transientErrors;
+ private boolean diagnostic;
+ private int diagReady,diagStart,diagEnd,diagPartial,diagResults,diagErrors;
+ private String diagLast="";
+ void diagnosticStart(){
+  if(!foreground)return;
+  pageReady=false;stop("Preparazione test locale.");
+  if(app.ttsBusy)app.stopVoice();
+  if(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){app.event("wakeDiag","Prima autorizza il microfono tramite il tasto di dettatura manuale.");return;}
+  diagnostic=true;diagReady=diagStart=diagEnd=diagPartial=diagResults=diagErrors=0;diagLast="";
+  app.event("aliasCandidate","");
+  diagReport("Pronuncia solo «Neurotron».");
+  request(WAKE);
+ }
+ void diagnosticStop(){if(diagnostic)stop("Test terminato.");}
+ private void diagReport(String stage){
+  if(!diagnostic)return;
+  String report=stage+"\nPronto: "+diagReady+" · Voce rilevata: "+diagStart+" · Fine frase: "+diagEnd+"\nParziali: "+diagPartial+" · Risultati: "+diagResults+" · Errori: "+diagErrors;
+  if(!diagLast.isEmpty())report+="\nUltima trascrizione locale: "+diagLast;
+  app.event("wakeDiag",report);
+  android.util.Log.i("NeurotronWake","ready="+diagReady+" start="+diagStart+" end="+diagEnd+" partial="+diagPartial+" results="+diagResults+" errors="+diagErrors);
+ }
+ private boolean cloud,prompting,localTurn,ready;
+ private String alias(){
+  String value=app.voicePrefs().getString("wake_alias","");
+  if(value.isEmpty()||WakePhrase.validAlias(value))return value;
+  // Le grafie non più valide (per esempio una proposta che includeva la domanda) non devono restare attive.
+  app.voicePrefs().edit().remove("wake_alias").commit();
+  return "";
+ }
+ private String preference(){return cloud?"wake_on_open":"wake_local_on_open";}
+ private boolean enabled(){return app.voicePrefs().getBoolean(preference(),false);}
+ void saveAlias(String value){
+  String name=value.trim().replaceAll("\\s+"," ");
+  if(!name.isEmpty()&&!WakePhrase.validAlias(name)){
+   app.event("aliasStatus","Scegli da 6 a 32 lettere e spazi, fino a quattro parole diverse dal richiamo principale.");return;
+  }
+  if(!app.voicePrefs().edit().putString("wake_alias",name).commit()){
+   app.event("aliasStatus","Salvataggio non riuscito.");return;
+  }
+  app.event("wakeAlias",name);
+  app.event("aliasStatus",name.isEmpty()?"Pronuncia aggiuntiva rimossa.":"Pronuncia salvata per i comandi locali.");
+  if(armed&&!diagnostic&&!waiting)schedule(WAKE,200);
+ }
  LocalSpeech(Main app){this.app=app;}
  void foreground(boolean on){
   foreground=on;
-  if(!on){stop("Ascolto locale interrotto: app non visibile.");if(!requesting)pending=0;}
+  if(!on){stop("Ascolto locale interrotto: app non visibile.");app.event("aliasCandidate","");if(!requesting)pending=0;}
+  else if(pageReady)startSaved();
+ }
+ void initialize(String scope){
+  if(diagnostic)return;
+  boolean next="groq".equals(scope);
+  if(next!=cloud){pageReady=false;cloud=next;stop("Modalità di ascolto cambiata.");}
+  pageReady=true;
+  app.event("wakeAlias",alias());
+  if(!armed)state(enabled()?"Avvio del richiamo…":"Richiamo disattivato.");
+  startSaved();
+ }
+ void suspend(){pageReady=false;stop("Richiamo in pausa.");}
+ void startSaved(){
+  final int g=generation;
+  h.postDelayed(()->{if(g==generation&&pageReady&&foreground&&enabled()&&!armed&&!requesting&&!app.ttsBusy){
+   if(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)request(WAKE);
+   else state("Consenti l’uso del microfono per riattivare il richiamo.");
+  }},450);
+ }
+ void enable(String scope){
+  if(diagnostic)diagnosticStop();
+  cloud="groq".equals(scope);
+  if(!app.voicePrefs().edit().putBoolean(preference(),true).commit()){state("Impossibile salvare la preferenza.");return;}
+  pageReady=true;
+  if(app.ttsBusy)app.stopVoice();
+  request(WAKE);
+ }
+ void disable(){
+  pageReady=false;
+  boolean ok=app.voicePrefs().edit().putBoolean("wake_on_open",false).putBoolean("wake_local_on_open",false).commit();
+  stop(ok?"Ascolto Neurotron disattivato.":"Ascolto fermato. Verifica la preferenza alla riapertura.");
  }
  boolean armed(){return armed;}
- void state(String label){
-  try{app.event("wake",new JSONObject().put("armed",armed).put("label",label).toString());}catch(Exception ignored){}
+ // Solo esiti tecnici. Mai trascrizioni, nomi impostati o testo delle risposte.
+ private void stage(String code){
+  if(armed&&!diagnostic&&turn!=MANUAL)android.util.Log.i("NeurotronWake","stage="+code);
  }
- Intent intent(){
-  return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+ void state(String label){
+  try{app.event("wake",new JSONObject().put("armed",armed&&!diagnostic).put("enabled",enabled())
+    .put("cloud",cloud).put("restricted",localTurn).put("ready",ready).put("phase",prompting?"prompt":turn==COMMAND?"question":turn==MANUAL?"dict":"name")
+    .put("label",label).toString());}catch(Exception ignored){}
+ }
+ Intent intent(int kind){
+  Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
    .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"it-IT")
    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-   .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false)
-   .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+   .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,kind==WAKE)
+   .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,kind==WAKE?5:1);
+  if(kind==WAKE&&Build.VERSION.SDK_INT>=33){
+   ArrayList<String> names=new ArrayList<>(Arrays.asList("Neurotron","Ehi Neurotron","Neuro Tron"));
+   if(!alias().isEmpty())names.add(alias());
+   i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,names);
+  }
+  return i;
  }
  boolean available(){return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(app);}
- void toggle(){if(armed){stop("Ascolto Neurotron disattivato.");return;}request(WAKE);}
- void manual(){request(MANUAL);}
+ void toggle(){if(armed){disable();return;}enable(cloud?"groq":"local");}
+ void manual(){if(diagnostic){diagnosticStop();return;}request(MANUAL);}
  private void request(int kind){
   if(!foreground)return;
   if(!available()){stop("Riconoscimento offline non disponibile su questo dispositivo. Nessun microfono online avviato.");return;}
@@ -49,89 +136,242 @@ final class LocalSpeech {
  }
  void permission(boolean granted){
   requesting=false;int kind=pending;pending=0;
-  if(!granted){stop("Permesso microfono negato.");return;}
-  h.postDelayed(()->{if(foreground&&kind!=0)begin(kind);},500);
+  if(!granted){disable();state("Permesso microfono negato.");return;}
+  h.postDelayed(()->{if(foreground&&kind!=0&&(kind!=WAKE||diagnostic||(pageReady&&enabled())))begin(kind);},500);
  }
  private void begin(int kind){
   if(!foreground||!available())return;
-  if(kind==WAKE){armed=true;waiting=false;attempts=0;endAt=SystemClock.elapsedRealtime()+300000;state("Ascolto locale: di' Neurotron. Si ferma dopo 5 minuti.");}
-  else {waiting=false;state("Dettatura locale: parla ora.");}
-  schedule(kind,200);
+  waiting=false;
+  if(kind==WAKE){
+   armed=true;attempts=transientErrors=0;
+   endAt=SystemClock.elapsedRealtime()+(diagnostic?60000:300000);
+  }
+  schedule(kind,100);
  }
- void pause(){waiting=true;clear();if(armed)state("Ascolto locale in pausa.");}
+ void pause(){waiting=true;clear();if(armed)state("Ascolto in pausa.");}
+ void cancelPrompt(){
+  if(prompting){prompting=false;waiting=true;clear();}
+ }
  void resume(){
-  if(!armed||!foreground)return;
-  waiting=false;schedule(WAKE,900);
+  if(!armed||!foreground||prompting||app.ttsBusy||!waiting)return;
+  waiting=false;schedule(WAKE,450);
  }
- void stop(String why){armed=false;waiting=false;clear();state(why);}
+ void stop(String why){if(diagnostic){diagReport(why);diagnostic=false;diagLast="";}armed=false;waiting=false;clear();state(why);}
  void download(){
   if(!foreground||!available()){state("Riconoscimento offline non disponibile.");return;}
   if(Build.VERSION.SDK_INT<33){state("Installa la lingua italiana offline dalle impostazioni Android.");return;}
   stop("Richiesta installazione italiano offline.");
-  try{SpeechRecognizer temp=SpeechRecognizer.createOnDeviceSpeechRecognizer(app);temp.triggerModelDownload(intent());h.postDelayed(()->temp.destroy(),1500);}
-  catch(Exception e){state("Download non disponibile: verifica la lingua italiana offline nelle impostazioni Android.");}
+  try{
+   SpeechRecognizer temp=SpeechRecognizer.createOnDeviceSpeechRecognizer(app);
+   try{temp.triggerModelDownload(intent(MANUAL));}finally{new Handler(Looper.getMainLooper()).postDelayed(temp::destroy,2000);}
+  }catch(Exception e){state("Download non disponibile: verifica la lingua italiana offline nelle impostazioni Android.");}
  }
  private void clear(){
-  generation++;h.removeCallbacksAndMessages(null);
-  if(rec!=null){try{rec.cancel();rec.destroy();}catch(Exception ignored){}rec=null;}
+  generation++;h.removeCallbacksAndMessages(null);ready=false;
+  if(prompting){prompting=false;app.stopVoice();}
+  SpeechRecognizer current=rec;rec=null;
+  if(current!=null){
+   try{current.cancel();}catch(Exception ignored){}
+   try{current.destroy();}catch(Exception ignored){}
+  }
  }
- private void release(){if(rec!=null){try{rec.destroy();}catch(Exception ignored){}rec=null;}}
+ private void release(){
+  generation++;h.removeCallbacksAndMessages(null);ready=false;
+  SpeechRecognizer current=rec;rec=null;
+  if(current!=null)try{current.destroy();}catch(Exception ignored){}
+ }
+ private boolean expired(){return SystemClock.elapsedRealtime()>=endAt;}
+ private void finish(){stop("Sessione terminata. Tocca Riattiva per continuare.");}
  private void schedule(int kind,long delay){
   clear();int g=generation;
+  turn=kind;
+  if(kind==WAKE)localTurn=false;
+  if(kind!=MANUAL){
+   if(!armed||expired()||attempts>=(diagnostic?12:45)){finish();return;}
+   h.postDelayed(()->{if(g==generation)finish();},Math.max(1,endAt-SystemClock.elapsedRealtime()));
+  }
+  state(kind==WAKE?"Avvio del microfono…":kind==COMMAND?"Preparo la domanda…":"Avvio dettatura…");
   h.postDelayed(()->{if(g==generation&&foreground&&!waiting)start(kind,g);},delay);
  }
+ private void prompt(boolean localOnly){
+  if(!armed||!foreground||diagnostic||expired()){finish();return;}
+  clear();int g=generation;
+  localTurn=localOnly;prompting=true;waiting=true;
+  stage("prompt");state("Ti ho sentito. Attendi «Parla ora».");
+  // Lascia al servizio di riconoscimento il tempo di rilasciare l'audio.
+  h.postDelayed(()->{
+   if(g!=generation||!prompting||!foreground)return;
+   if(expired()){finish();return;}
+   if(!app.wakePrompt(false)){
+    app.wakeTone();
+    h.postDelayed(()->{if(g==generation)afterPrompt();},200);
+   }
+  },250);
+  h.postDelayed(()->{
+   if(g==generation&&prompting){app.stopVoice();afterPrompt();}
+  },3750);
+ }
+ void afterPrompt(){
+  if(!prompting)return;
+  prompting=false;waiting=false;
+  if(armed&&foreground&&!diagnostic)schedule(COMMAND,200);
+ }
+ private static ArrayList<String> words(Bundle b){return b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);}
  private void start(int kind,int g){
   if(!foreground||g!=generation||waiting)return;
+  if(app.ttsBusy){pause();return;}
   if(kind!=MANUAL){
-   if(!armed)return;
-   if(SystemClock.elapsedRealtime()>=endAt||attempts>=24){stop("Sessione di ascolto terminata. Riattivala se desideri.");return;}
+   if(!armed||expired()){finish();return;}
    attempts++;
   }
   if(!available()||app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stop("Microfono o riconoscimento offline non disponibile.");return;}
   try{
    rec=SpeechRecognizer.createOnDeviceSpeechRecognizer(app);
-   rec.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle p){if(g==generation)state(kind==WAKE?"In ascolto locale: di' Neurotron.":"In ascolto locale: parla ora.");}
-    public void onBeginningOfSpeech(){}
+   final String alternative=alias();
+   class Listener implements RecognitionListener {
+    boolean partialWake,heard,ended,flushed;
+    String previous="";
+    // Chiedi ad Android di chiudere una frase stabile anche se manca onEndOfSpeech.
+    // Continua ad attendere il risultato definitivo, senza inviare il provvisorio.
+    final Runnable flush=()->{
+     if(g!=generation||ended||flushed||rec==null||!partialWake)return;
+     try{
+      flushed=true;ready=false;stage("flush");guard(6000);
+      state("Attendo la conferma del nome…");rec.stopListening();
+     }catch(RuntimeException ignored){if(g==generation){clear();noMatch();}}
+    };
+    final Runnable timeout=()->{
+     if(g!=generation)return;
+     if(!ready&&!heard){
+      clear();retry("Il microfono non risponde");return;
+     }
+     if(heard)stage("timeout");
+     clear();noMatch();
+    };
+    void guard(long millis){h.removeCallbacks(timeout);h.postDelayed(timeout,millis);}
+    void retry(String why){
+     if(armed&&++transientErrors<=3){
+      schedule(WAKE,1500L*transientErrors);state(why+". Nuovo tentativo "+transientErrors+"/3.");
+     }else stop(why+". Controlla il microfono e l’italiano offline.");
+    }
+    void noMatch(){
+     if(partialWake&&kind==WAKE){
+      if(diagnostic){stop("Richiamo riconosciuto solo nella trascrizione provvisoria. Nessun invio.");return;}
+      // Un parziale non può mai autorizzare l'invio a un servizio esterno.
+      prompt(true);return;
+     }
+     if(armed){
+      if((heard||kind==COMMAND)&&!diagnostic)app.event("wakeMiss",kind==COMMAND?"Domanda non capita. Ripeti il nome e la domanda.":"Ho sentito una frase senza riconoscere «Neurotron».");
+      schedule(WAKE,350);
+      if(armed&&heard)state("Frase non riconosciuta. Verifica la pronuncia in Impostazioni.");
+     }else state("Nessuna frase riconosciuta. Riprova.");
+    }
+    public void onReadyForSpeech(Bundle p){
+     if(g!=generation)return;
+     if(ended||flushed)return;
+     ready=true;guard(15000);
+     if(kind==COMMAND)stage("question");
+     state(kind==WAKE?"Di’ «Neurotron»":kind==COMMAND?"Parla ora. Fai la domanda.":"Dettatura locale pronta.");
+     if(diagnostic){diagReady++;diagReport("Microfono pronto. Pronuncia la frase.");}
+    }
+    public void onBeginningOfSpeech(){
+     if(g!=generation)return;
+     if(flushed)return;
+     heard=true;ended=false;guard(kind==WAKE?20000:45000);
+     state(kind==WAKE?"Voce rilevata…":"Ti ascolto…");
+     if(diagnostic){diagStart++;diagReport("Voce rilevata.");}
+    }
     public void onRmsChanged(float v){}
     public void onBufferReceived(byte[] b){}
-    public void onEndOfSpeech(){}
-    public void onPartialResults(Bundle b){}
-    public void onEvent(int e,Bundle b){}
-    public void onError(int e){if(g!=generation)return;release();if(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT){if(armed)schedule(WAKE,1500);else state("Nessuna frase riconosciuta. Riprova.");}
-     else if(e==SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED||e==SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE){languageChecked=false;stop("Italiano offline non disponibile. Usa Scarica italiano.");}
-     else stop("Riconoscimento locale interrotto (codice "+e+"). Riattiva manualmente per riprovare.");}
-    public void onResults(Bundle b){
-     if(g!=generation)return;release();
-     ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-     if(words==null||words.isEmpty()){if(armed)schedule(WAKE,1500);else state("Nessuna frase riconosciuta.");return;}
-     if(kind==WAKE){
-      String command=null;for(String word:words){command=WakePhrase.command(word);if(command!=null)break;}
-      if(command==null){schedule(WAKE,1100);return;}
-      if(command.isEmpty()){state("Neurotron attivato. Parla ora.");schedule(COMMAND,300);return;}
-      deliver(command);return;
-     }
-     deliver(words.get(0));
+    public void onEndOfSpeech(){
+     if(g!=generation)return;
+     if(ended)return;
+     ended=true;ready=false;guard(6000);state("Riconoscimento in corso…");
+     if(diagnostic){diagEnd++;diagReport("Fine frase.");}
     }
-   });
-   if(Build.VERSION.SDK_INT>=33&&!languageChecked){
-    rec.checkRecognitionSupport(intent(),app.getMainExecutor(),new RecognitionSupportCallback(){
-     public void onSupportResult(RecognitionSupport info){
-      if(g!=generation||rec==null)return;
-      boolean installed=false;for(String lang:info.getInstalledOnDeviceLanguages())if(lang.equalsIgnoreCase("it")||lang.toLowerCase(Locale.ROOT).startsWith("it-"))installed=true;
-      if(!installed&&!info.getSupportedOnDeviceLanguages().isEmpty()){stop("Italiano offline non scaricato. Usa Scarica italiano.");return;}
-      languageChecked=true;listen(g);
+    public void onPartialResults(Bundle b){
+     if(g!=generation||kind!=WAKE)return;
+     ArrayList<String> list=words(b);
+     if(list!=null&&!list.isEmpty()&&list.get(0)!=null&&!list.get(0).trim().isEmpty()){
+      heard=true;
+      partialWake=WakePhrase.find(list,alternative)!=null;
+      if(!ended&&!flushed&&!previous.equals(list.get(0))){
+       previous=list.get(0);h.removeCallbacks(flush);
+       if(partialWake)h.postDelayed(flush,2200);
+      }
+      if(partialWake)state("Neurotron riconosciuto…");
+      if(diagnostic)remember(list.get(0));
      }
-     public void onError(int err){if(g==generation){if(err==SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT){languageChecked=true;listen(g);}else stop("Verifica italiano offline non riuscita (codice "+err+").");}}
-    });
-   }else listen(g);
+     if(diagnostic){diagPartial++;diagReport("Riconoscimento in corso.");}
+    }
+    public void onEvent(int e,Bundle b){}
+    public void onError(int e){
+     if(g!=generation)return;
+     if(heard)stage("error"+e);
+     release();
+     if(diagnostic){diagErrors++;diagReport("Errore di riconoscimento "+e+".");}
+     if(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT){transientErrors=0;noMatch();}
+     else if(e==SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED||e==SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+      stop("Italiano offline non disponibile. Tocca Scarica italiano offline.");
+     else if(e==SpeechRecognizer.ERROR_RECOGNIZER_BUSY||e==SpeechRecognizer.ERROR_SERVER_DISCONNECTED
+      ||e==SpeechRecognizer.ERROR_CLIENT||e==SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)retry("Riconoscitore occupato ("+e+")");
+     else stop("Riconoscimento locale interrotto (codice "+e+"). Controlla il microfono.");
+    }
+    void remember(String first){diagLast=first.substring(0,Math.min(first.length(),120));}
+    public void onResults(Bundle b){
+     if(g!=generation)return;
+     release();transientErrors=0;
+     ArrayList<String> list=words(b);
+     String first=list==null||list.isEmpty()||list.get(0)==null?"":list.get(0).trim();
+     if(diagnostic){
+      diagResults++;
+      if(!first.isEmpty())remember(first);
+      if(WakePhrase.find(list,alternative)!=null){
+       stop("Richiamo riconosciuto. Test riuscito. Tocca «Riattiva» per fare una domanda.");
+       int token=generation;
+       h.postDelayed(()->{if(token==generation&&foreground&&!armed&&!app.ttsBusy&&!app.wakePrompt(true))app.wakeTone();},250);
+       return;
+      }
+      String name=first.replaceAll("[.,:;!?…]+$","").replaceAll("[\\s\\p{Z},-]+"," ").trim();
+      if(WakePhrase.validAlias(name)){
+       app.event("aliasCandidate",name);
+       stop("Nome diverso. Se è il tuo richiamo, puoi confermarlo qui sotto.");return;
+      }
+      diagReport("Richiamo non riconosciuto. Controlla la trascrizione o riprova.");
+      schedule(WAKE,600);return;
+     }
+     if(kind!=MANUAL&&expired()){finish();return;}
+     if(kind==WAKE){
+      String command=WakePhrase.find(list,alternative);
+      if(command==null){
+       if(!first.isEmpty()){stage("miss");heard=true;partialWake=false;}
+       noMatch();return;
+      }
+      // Solo un richiamo principale definitivo in prima posizione può usare Groq.
+      boolean restricted=WakePhrase.command(first)==null;
+      if(command.isEmpty()){prompt(restricted);return;}
+      localTurn=restricted;
+      deliver(command,true);return;
+     }
+     if(first.isEmpty()){noMatch();return;}
+     if(kind==COMMAND&&WakePhrase.command(first)!=null){
+      String rest=WakePhrase.command(first);
+      if(rest.isEmpty()){prompt(localTurn);return;}
+      first=rest;
+     }
+     deliver(first,kind==COMMAND);
+    }
+   }
+   Listener listener=new Listener();
+   rec.setRecognitionListener(listener);
+   listener.guard(8000);
+   rec.startListening(intent(kind));
   }catch(Exception e){stop("Riconoscimento locale non avviato: "+e.getClass().getSimpleName());}
  }
- private void listen(int g){if(g!=generation||rec==null||!foreground)return;try{rec.startListening(intent());}catch(Exception e){stop("Riconoscimento offline non avviato.");}}
- private void deliver(String text){
+ private void deliver(String text,boolean fromWake){
+  if(!foreground||diagnostic||app.ttsBusy){stop("Ascolto interrotto senza invio.");return;}
+  if(fromWake)stage("delivery");
   waiting=true;state("Frase riconosciuta. Microfono in pausa.");
-  // Only after activation or manual tap; ambient non-wake speech was discarded.
-  if(text!=null&&!text.trim().isEmpty())app.event("dict",text.trim());
-  else if(armed)resume();
+  app.event(!fromWake?"dict":cloud&&!localTurn?"wakeCommand":"wakeLocal",text.trim());
  }
 }

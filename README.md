@@ -1,4 +1,17 @@
-# Neurotron — 0.4.11
+# Neurotron — 0.4.17
+
+## Novità della 0.4.17
+
+- Richiamo Android più tollerante con il nome inventato «Neurotron»: il riconoscimento offline italiano può trascriverlo come «neuro» o «neutro», ora accettati come varianti predefinite insieme a «Neurotron» e «Neuro Tron». Restano esclusi i falsi positivi come «neutron», «neurotronico», «neuroni» e «neurotrasmettitore».
+- Le pronunce aggiuntive non valide rimaste salvate da versioni precedenti vengono rimosse all'avvio; le pronunce aggiuntive esplicitamente confermate e valide restano invariate. Nessun nuovo permesso e nessuna migrazione dei dati.
+
+## Richiamo su Android
+
+Con l’app aperta tocca **Attiva «Neurotron»** e accetta l’ascolto. Quando compare **In ascolto**, di’ «Neurotron». La voce risponde «Sì, dimmi». Aspetta il pulsante verde **Parla ora** e chiedi «Che ore sono?». Puoi anche dire «Neurotron, che ore sono?» in una frase. In assenza della voce italiana, segui il segnale e le indicazioni a schermo. Se non senti la risposta, verifica il volume multimediale e usa **Impostazioni → Prova voce**.
+
+Il richiamo locale funziona anche senza chiave per ora, data e calcoli. Per le domande a Groq occorrono la modalità Groq configurata e un consenso separato. L’app conserva la preferenza Groq della 0.4.12. **Ferma** disattiva entrambe le preferenze. L’ascolto è limitato a 5 minuti o 45 tentativi e si interrompe in background o a schermo spento. Tra due tentativi ci sono brevi pause. È necessario il riconoscimento offline di Android 12 o successivo con italiano installato.
+
+Se il richiamo non reagisce, usa **Impostazioni → Test microfono locale** e pronuncia solo «Neurotron». Se la prova riesce, l’app dice «Ti ho sentito» e ferma il microfono. Il test non risponde alle domande. Per fare una domanda scegli **Riattiva «Neurotron»** oppure **Attiva «Neurotron»**. Se il telefono trascrive il nome in modo diverso, controlla il nome proposto. Tocca **Usa «…» per il richiamo locale** e conferma solo se contiene il nome che volevi. Puoi anche inserire «Ehi assistente» in **Pronuncia aggiuntiva**. La pronuncia aggiuntiva e il recupero da risultati provvisori consentono solo risposte locali. Non si salvano file audio.
 
 Assistente italiano per Windows x64 con AVX2 e Android ARM64 8 o successivo. [Scarica i pacchetti](https://github.com/dona70778-prog/Neurotron/releases).
 
@@ -83,3 +96,9 @@ Copia separata da 0.4.8/integrazione Strata e aggiunta Aggiorna di Willo 0.4.9. 
 
 ### 0.4.11 — Skill autonome Android (Groq Free)
 Apri Impostazioni in modalità Groq oppure scrivi/detta `skill`. Scegli una delle 16 funzioni testuali, incolla dati o scegli un file di testo UTF-8, controlla il contenuto e conferma l'invio a Groq. Nessuna cronologia o nota viene allegata. Si tratta di adattamenti: riepiloghi di PDF e web richiedono testo estratto; ricerca guidata usa fonti fornite, analisi del codice non esegue strumenti. Backup, deduplica, organizzazione e indicizzazione rimangono sul PC. Nessun servizio a pagamento attivato. Limite 3000 caratteri, una richiesta per operazione, soggetta alla quota Free.
+
+## 0.4.12 (build 16) — Attivazione vocale
+- In modalità Groq, opt-in esplicito dalla nuova barra Ascolto Neurotron; la preferenza è conservata. Avvio in primo piano e riconoscimento offline, stop a schermo spento/background, massimo 5 minuti e 45 tentativi. Nessuna registrazione o ascolto nascosto. Il comando dopo la parola di attivazione ha un evento distinto dalla dettatura manuale: non richiede il pulsante Invia, riceve risposta vocale anche se la lettura automatica della chat è spenta. Tre retry limitati per errori transitori del riconoscitore. Android SpeechRecognizer non è un motore hotword continuo: collaudare lingua, privacy e riconoscimento sul Galaxy. Nessun nuovo permesso. Test del bridge simulato, verifica firma APK; microfono fisico non verificato.
+
+### Diagnostica privata
+Test locale per individuare il punto di guasto; nessuna nuova promessa di wake word. Non invia nulla a Groq durante la prova.
